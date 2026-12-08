@@ -12,6 +12,9 @@ const MAX_BUFFERS = 150; // decoded clips kept in memory
 const SOUND_GAP = 0.3;    // sound it out: silence between the sounds (s)
 const WORD_PAUSE = 0.45;  // …and before the whole word
 const PREFETCH_WORKERS = 3;
+const CLIP_TIMEOUT_MS = 7000; // a download that stalls (patchy mobile data) is dropped and tried once more
+const START_WAIT_MS = 1000;   // how long a sound waits for the phone's audio output to start
+const STUCK_AFTER_MS = 2000;  // audio output still not going this long after a tap: replace it
 const NOVELTY_VOICES = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|ralph|kathy|grandma|grandpa|eddy|flo|reed|rocko|sandy|shelley/i;
 const PREFERRED_VOICES = [
     /natural|neural/i,
@@ -29,6 +32,8 @@ export class AudioManager {
         this.segments = {}; // word -> [[letters, sound], ...]
         this.onCancel = null;
         this.buffers = new Map(); // url -> AudioBuffer, oldest first
+        this.loading = new Map(); // url -> the download in progress, shared by everyone who asks for it
+        this.watching = false;
         this.ctx = null;
         this.sources = [];
         this.token = 0;
@@ -91,7 +96,49 @@ export class AudioManager {
     // Called on every tap: browsers only start audio from inside a user gesture.
     unlock() {
         const ctx = this.getContext();
-        if (ctx && ctx.state !== 'running') ctx.resume?.().catch(() => {});
+        if (!ctx) return;
+        if (ctx.state !== 'running') { try { ctx.resume?.()?.catch?.(() => {}); } catch {} }
+        this.watchContext(ctx);
+    }
+
+    // After a call, the lock screen or a switch to another app, a phone can leave the audio output stopped for
+    // good: asked to resume, it never does, or it says "running" while its clock stands still. Every sound is
+    // then silent until the page is reloaded. So after a tap the output is checked, and one that is stuck is
+    // thrown away: the next tap makes a new one.
+    watchContext(ctx) {
+        if (this.watching) return;
+        this.watching = true;
+        const wasRunning = ctx.state === 'running';
+        const clock = ctx.currentTime;
+        setTimeout(() => {
+            this.watching = false;
+            if (ctx !== this.ctx || document.hidden) return;
+            if (ctx.state !== 'running' || (wasRunning && ctx.currentTime === clock)) this.dropContext();
+        }, STUCK_AFTER_MS);
+    }
+
+    dropContext() {
+        const old = this.ctx;
+        this.ctx = null;
+        this.sources = [];
+        try { old?.close?.()?.catch?.(() => {}); } catch {}
+    }
+
+    // Resolves true once the audio output is going, false if it does not start in time.
+    whenRunning(ctx) {
+        if (ctx.state === 'running') return Promise.resolve(true);
+        return new Promise(resolve => {
+            let timer = null;
+            const settle = () => {
+                clearTimeout(timer);
+                try { ctx.removeEventListener?.('statechange', check); } catch {}
+                resolve(ctx.state === 'running');
+            };
+            const check = () => { if (ctx.state === 'running') settle(); };
+            timer = setTimeout(settle, START_WAIT_MS);
+            try { ctx.addEventListener?.('statechange', check); } catch {}
+            try { ctx.resume?.()?.then?.(check, () => {}); } catch {}
+        });
     }
 
     // Shows which button the current sound belongs to (null clears it).
@@ -120,24 +167,50 @@ export class AudioManager {
         return entry ? Object.values(entry).map(path => BASE + path) : [];
     }
 
-    async loadBuffer(url) {
+    loadBuffer(url) {
         if (this.buffers.has(url)) {
             const hit = this.buffers.get(url);
             this.buffers.delete(url);
             this.buffers.set(url, hit);
-            return hit;
+            return Promise.resolve(hit);
         }
-        const response = await fetch(url);
-        if (!response.ok) throw new Error(`audio ${response.status}`);
-        const data = await response.arrayBuffer();
-        const buffer = await new Promise((resolve, reject) => {
+        if (this.loading.has(url)) return this.loading.get(url);
+        const job = this.download(url).then(buffer => {
+            this.loading.delete(url);
+            this.buffers.set(url, buffer);
+            if (this.buffers.size > MAX_BUFFERS) this.buffers.delete(this.buffers.keys().next().value);
+            return buffer;
+        }, error => {
+            this.loading.delete(url);
+            throw error;
+        });
+        this.loading.set(url, job);
+        return job;
+    }
+
+    async download(url) {
+        let data;
+        try { data = await this.fetchClip(url); }
+        catch { data = await this.fetchClip(url); } // once more: a dropped connection often works the second time
+        const ctx = this.getContext();
+        if (!ctx) throw new Error('no audio output');
+        return new Promise((resolve, reject) => {
             // Older Safari only has the callback form.
-            const p = this.ctx.decodeAudioData(data, resolve, reject);
+            const p = ctx.decodeAudioData(data, resolve, reject);
             if (p && p.then) p.then(resolve, reject);
         });
-        this.buffers.set(url, buffer);
-        if (this.buffers.size > MAX_BUFFERS) this.buffers.delete(this.buffers.keys().next().value);
-        return buffer;
+    }
+
+    async fetchClip(url) {
+        const abort = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = setTimeout(() => abort?.abort(), CLIP_TIMEOUT_MS);
+        try {
+            const response = await fetch(url, abort ? { signal: abort.signal } : undefined);
+            if (!response.ok) throw new Error(`audio ${response.status}`);
+            return await response.arrayBuffer();
+        } finally {
+            clearTimeout(timer);
+        }
     }
 
     // Downloads and decodes clips ahead of time (the next item's words), so they play at once.
@@ -185,11 +258,19 @@ export class AudioManager {
         const token = this.token;
         this.indicate(el, 'loading');
         const url = this.clipUrl(text, variety);
-        const ctx = url ? this.getContext() : null;
-        if (!ctx) { this.speakTTS(text, { variety, onend, el, token }); return; }
+        if (!url || !this.getContext()) { this.speakTTS(text, { variety, onend, el, token }); return; }
         this.unlock();
-        this.loadBuffer(url).then(buffer => {
+        this.loadBuffer(url).then(async buffer => {
             if (token !== this.token) return; // something else was played meanwhile
+            const ctx = this.getContext();
+            const running = await this.whenRunning(ctx);
+            if (token !== this.token) return;
+            if (!running || ctx !== this.ctx) {
+                // The output did not start. Do not leave the sound queued: it would burst out at some later tap.
+                this.indicate(null);
+                if (onend) onend();
+                return;
+            }
             const source = ctx.createBufferSource();
             source.buffer = buffer;
             source.connect(ctx.destination);
@@ -203,8 +284,12 @@ export class AudioManager {
                 if (onend) onend();
             };
             source.onended = finish;
-            // If the context is still suspended, onended never fires; don't let a sequence stall.
-            setTimeout(finish, buffer.duration * 1000 + 600);
+            // If the output stops meanwhile, onended never fires; don't let a sequence stall, or the sound play late.
+            setTimeout(() => {
+                if (done) return;
+                try { source.onended = null; source.stop(); } catch {}
+                finish();
+            }, buffer.duration * 1000 + 600);
             this.sources.push(source);
             source.start();
             this.indicate(el, 'playing');

@@ -26,6 +26,7 @@ class ModernPhonicsApp {
     this.dataManager = new DataManager();
     this.stateManager = new StateManager();
     this.audioManager = new AudioManager();
+    this.effectsManager.soundManager.useContext(() => this.audioManager.getContext());
     this.uiManager = new UIManager(this.dataManager, this.stateManager, this.audioManager);
     this.gameEngine = new GameEngine(this.dataManager, this.stateManager, this.uiManager, this.audioManager, this.effectsManager);
     this.teacherDashboard = new TeacherDashboard(this.dataManager, this.stateManager);

@@ -88,9 +88,10 @@ export class QuestionRenderer {
         const check = this.body.querySelector('#say-check');
         check.setAttribute('aria-label', 'استمع لتتحقّق');
         check.onclick = () => {
-            this.audio.speak(word, { el: check });
+            // The meaning and the two answers appear whether or not the sound can play.
             this.body.querySelector('#say-gloss').classList.remove('hidden');
             this.body.querySelector('#say-self').classList.remove('hidden');
+            this.audio.speak(word, { el: check });
         };
         this.body.querySelectorAll('.q-self').forEach(btn => {
             btn.onclick = () => {

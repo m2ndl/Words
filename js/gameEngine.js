@@ -16,6 +16,7 @@ const LEAVE_MESSAGES = {
 const SKIP_ITEMS = 8, SKIP_PASS = 7;
 // Learn shows this many example cards (heart-word lessons show all their words).
 const LEARN_EXAMPLES = 4;
+const TAP_GUARD_MS = 350;
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 // The core logic for running lessons, practice, tests, and review, inside the activity dialog.
@@ -94,9 +95,12 @@ export class GameEngine {
     // The footer's buttons: main and secondary are { label, onClick, disabled } or null (hidden).
     setFooter(main = null, secondary = null) {
         const { modal_action_btn: mainBtn, modal_secondary_btn: secondBtn, modal_footer: footer } = this.ui.elements;
+        // A button that has just appeared or changed ignores taps for a moment: the second tap of a double-tap
+        // on «تحقّق» must not press «التالي» (and skip the feedback), nor «التالي» twice (and skip an item).
+        const shownAt = performance.now();
         const set = (btn, cfg) => {
             btn.classList.toggle('hidden', !cfg);
-            btn.onclick = cfg ? cfg.onClick : null;
+            btn.onclick = cfg ? e => { if (performance.now() - shownAt >= TAP_GUARD_MS) cfg.onClick(e); } : null;
             if (!cfg) return;
             btn.innerHTML = ar(cfg.label);
             btn.disabled = !!cfg.disabled;
@@ -220,6 +224,7 @@ export class GameEngine {
             results: [],
             selfChecks: [],
             locked: false,
+            advancing: false,
             done: false,
             ...extra
         });
@@ -237,15 +242,26 @@ export class GameEngine {
             await new Promise(resolve => setTimeout(resolve, 200));
             if (token !== this.renderToken || this.state.activitySession !== session) return;
         }
+        session.advancing = false;
+        const q = session.questions[session.currentIndex];
+        if (session.done || !q) { container.classList.remove('fade-out'); return; }
         this.effects.clearEffects();
         session.locked = false;
         el.modal_feedback.innerHTML = '';
         this.setFooter(null);
         this.renderProgress();
 
-        const q = session.questions[session.currentIndex];
         const sub = this.data.getSubSkill(q.techniqueId, q.subSkillId);
-        this.renderer.render(q, sub);
+        try {
+            this.renderer.render(q, sub);
+        } catch (error) {
+            // An item that cannot be shown must not leave an empty screen: go on to the next one.
+            console.error('Could not show item', q.id, error);
+            container.classList.remove('fade-out');
+            session.locked = true;
+            this.nextQuestion();
+            return;
+        }
         container.classList.remove('fade-out');
         el.modal_scroll.scrollTop = 0;
         container.querySelector('.q-prompt')?.focus({ preventScroll: true });
@@ -301,10 +317,14 @@ export class GameEngine {
             // "ليس بعد" is an honest self-report, not a mistake: no red, no ✗, no wrong-answer sound.
             result.el.classList.add(result.correct ? 'correct' : result.selfCheck ? 'is-chosen' : 'incorrect');
         }
-        if (!result.correct) this.revealCorrect(q);
-        this.showFeedback(q, sub, result);
-        if (result.correct) this.effects.playCorrectSound();
-        else if (!result.selfCheck) this.effects.playWrongSound();
+        try {
+            if (!result.correct) this.revealCorrect(q);
+            this.showFeedback(q, sub, result);
+            if (result.correct) this.effects.playCorrectSound();
+            else if (!result.selfCheck) this.effects.playWrongSound();
+        } catch (error) {
+            console.error('Could not show feedback', q.id, error);
+        }
         this.finishQuestion();
     }
 
@@ -335,7 +355,8 @@ export class GameEngine {
 
     nextQuestion() {
         const session = this.state.activitySession;
-        if (!session.questions || session.done) return;
+        if (!session.questions || session.done || session.advancing) return;
+        session.advancing = true;
         session.currentIndex++;
         if (session.currentIndex < session.questions.length) this.renderCurrentQuestion();
         else this.endSession();

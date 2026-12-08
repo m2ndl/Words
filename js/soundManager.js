@@ -3,24 +3,23 @@
 // Generates and plays synthesized audio tones for feedback.
 export class SoundManager {
     constructor() {
-        this.audioContext = null;
         this.enabled = true;
-        this.initAudioContext();
+        this.contextSource = null;
     }
 
-    initAudioContext() {
-        try {
-            this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
-        } catch (e) {
-            console.log('Web Audio API not supported');
-            this.enabled = false;
-        }
+    // The tones play through the same audio output as the recorded words (js/audioManager.js), so a phone
+    // has one output to start and to recover, not two.
+    useContext(source) {
+        this.contextSource = source;
     }
 
-    async resumeAudioContext() {
-        if (this.audioContext && this.audioContext.state === 'suspended') {
-            await this.audioContext.resume();
-        }
+    get audioContext() {
+        try { return this.contextSource ? this.contextSource() : null; } catch { return null; }
+    }
+
+    resumeAudioContext() {
+        const ctx = this.audioContext;
+        if (ctx && ctx.state !== 'running') { try { ctx.resume?.()?.catch?.(() => {}); } catch {} }
     }
 
     playSuccessSound() {
@@ -61,17 +60,21 @@ export class SoundManager {
     }
 
     playTone(frequency, duration, waveType = 'sine', volume = 0.1) {
-        if (!this.audioContext || !this.enabled) return;
-        const oscillator = this.audioContext.createOscillator();
-        const gainNode = this.audioContext.createGain();
-        oscillator.connect(gainNode);
-        gainNode.connect(this.audioContext.destination);
-        oscillator.frequency.setValueAtTime(frequency, this.audioContext.currentTime);
-        oscillator.type = waveType;
-        gainNode.gain.setValueAtTime(0, this.audioContext.currentTime);
-        gainNode.gain.linearRampToValueAtTime(volume, this.audioContext.currentTime + 0.01);
-        gainNode.gain.linearRampToValueAtTime(0, this.audioContext.currentTime + duration);
-        oscillator.start(this.audioContext.currentTime);
-        oscillator.stop(this.audioContext.currentTime + duration);
+        const ctx = this.enabled ? this.audioContext : null;
+        // Not while the output is stopped: the tones would pile up and all sound at once when it starts again.
+        if (!ctx || ctx.state !== 'running') return;
+        try {
+            const oscillator = ctx.createOscillator();
+            const gainNode = ctx.createGain();
+            oscillator.connect(gainNode);
+            gainNode.connect(ctx.destination);
+            oscillator.frequency.setValueAtTime(frequency, ctx.currentTime);
+            oscillator.type = waveType;
+            gainNode.gain.setValueAtTime(0, ctx.currentTime);
+            gainNode.gain.linearRampToValueAtTime(volume, ctx.currentTime + 0.01);
+            gainNode.gain.linearRampToValueAtTime(0, ctx.currentTime + duration);
+            oscillator.start(ctx.currentTime);
+            oscillator.stop(ctx.currentTime + duration);
+        } catch {}
     }
 }
