@@ -156,6 +156,10 @@
 "f": "f/w/best.mp3?v=c237e0f311",
 "m": "m/w/best.mp3?v=41150cea13"
 },
+"bet": {
+"f": "f/w/bet.mp3?v=b41f71c6e2",
+"m": "m/w/bet.mp3?v=3a8a1ca2ab"
+},
 "bid": {
 "f": "f/w/bid.mp3?v=67013971ab"
 },
@@ -1778,7 +1782,8 @@
 "f": "f/w/pink.mp3?v=501733a677"
 },
 "pit": {
-"f": "f/w/pit.mp3?v=6c5199d89a"
+"f": "f/w/pit.mp3?v=6c5199d89a",
+"m": "m/w/pit.mp3?v=c46a83a118"
 },
 "place": {
 "f": "f/w/place.mp3?v=83ba0fc08a"
@@ -2132,7 +2137,8 @@
 "m": "m/w/shout.mp3?v=01eb82f1cd"
 },
 "show": {
-"f": "f/w/show.mp3?v=2da2f82f5b"
+"f": "f/w/show.mp3?v=2da2f82f5b",
+"m": "m/w/show.mp3?v=457c0e2af3"
 },
 "shut": {
 "f": "f/w/shut.mp3?v=f324bebfa1"
@@ -2551,7 +2557,8 @@
 "f": "f/w/three.mp3?v=7db669c7a6"
 },
 "thumb": {
-"f": "f/w/thumb.mp3?v=4f016bb00b"
+"f": "f/w/thumb.mp3?v=4f016bb00b",
+"m": "m/w/thumb.mp3?v=cbc6a6cee9"
 },
 "tick": {
 "f": "f/w/tick.mp3?v=2ab6a20a0f"
@@ -3461,6 +3468,20 @@
 [
 "s",
 "s"
+],
+[
+"t",
+"t"
+]
+],
+"bet": [
+[
+"b",
+"b"
+],
+[
+"e",
+"ɛ"
 ],
 [
 "t",

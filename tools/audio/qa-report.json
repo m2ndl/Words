@@ -679,6 +679,26 @@
    "variant": 0,
    "voice": "am_michael"
   },
+  "bet@f": {
+   "h": "b41f71c6e2",
+   "ok": true,
+   "phonemes": "bˈɛt",
+   "tried": [
+    "af_sarah/0: bet"
+   ],
+   "variant": 0,
+   "voice": "af_sarah"
+  },
+  "bet@m": {
+   "h": "3a8a1ca2ab",
+   "ok": true,
+   "phonemes": "bˈɛt",
+   "tried": [
+    "am_michael/0: bet"
+   ],
+   "variant": 0,
+   "voice": "am_michael"
+  },
   "bid@f": {
    "h": "67013971ab",
    "ok": true,
@@ -7408,6 +7428,16 @@
    "variant": 0,
    "voice": "af_sarah"
   },
+  "pit@m": {
+   "h": "c46a83a118",
+   "ok": true,
+   "phonemes": "pˈɪt",
+   "tried": [
+    "am_michael/0: Pit"
+   ],
+   "variant": 0,
+   "voice": "am_michael"
+  },
   "place@f": {
    "h": "83ba0fc08a",
    "ok": true,
@@ -8814,6 +8844,16 @@
    "variant": 0,
    "voice": "af_sarah"
   },
+  "show@m": {
+   "h": "457c0e2af3",
+   "ok": true,
+   "phonemes": "ʃˈO",
+   "tried": [
+    "am_michael/0: show"
+   ],
+   "variant": 0,
+   "voice": "am_michael"
+  },
   "shut@f": {
    "h": "f324bebfa1",
    "ok": true,
@@ -8980,6 +9020,33 @@
    ],
    "variant": 0,
    "voice": "af_sarah"
+  },
+  "sit@m": {
+   "h": "1ddefc7533",
+   "ok": false,
+   "tried": [
+    "am_michael/0: Zid",
+    "am_michael/1: I sit.",
+    "am_michael/2: I sit.",
+    "am_michael/3: Sydney",
+    "am_michael/4: A Z.",
+    "am_adam/0: zz",
+    "am_adam/1: That's it.",
+    "am_adam/2: or sit",
+    "am_adam/3: said",
+    "am_adam/4: Is it?",
+    "am_fenrir/0: zip",
+    "am_fenrir/1: ZEN",
+    "am_fenrir/2: Z",
+    "am_fenrir/3: Sittin'",
+    "am_fenrir/4: Z.",
+    "af_heart/0: Z",
+    "af_heart/1: and sit",
+    "af_heart/2: asset",
+    "af_heart/3: set",
+    "af_heart/4: and set"
+   ],
+   "voice": null
   },
   "six@f": {
    "h": "49bb87f4df",
@@ -10492,6 +10559,16 @@
    ],
    "variant": 2,
    "voice": "af_sarah"
+  },
+  "thumb@m": {
+   "h": "cbc6a6cee9",
+   "ok": true,
+   "phonemes": "θˈʌm",
+   "tried": [
+    "am_michael/0: thumb"
+   ],
+   "variant": 0,
+   "voice": "am_michael"
   },
   "tick@f": {
    "h": "2ab6a20a0f",
@@ -12569,9 +12646,9 @@
  "sounds_hash": "ec76f58300",
  "voices_used": {
   "af_heart": 51,
-  "af_sarah": 853,
+  "af_sarah": 854,
   "am_adam": 20,
   "am_fenrir": 2,
-  "am_michael": 169
+  "am_michael": 173
  }
 }

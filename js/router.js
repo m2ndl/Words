@@ -13,9 +13,15 @@
 const STEPS = ['learn', 'drill', 'quiz'];
 
 export function parseRoute(hash = location.hash) {
-  const [a, b, c, d] = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
+  let parts;
+  try {
+    parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
+  } catch {
+    return { view: 'home' };
+  }
+  const [a, b, c, d] = parts;
   if (a === 'u' && b) {
-    if (c && STEPS.includes(d)) return { view: 'unit', techId: b, activity: { kind: d, techId: b, subId: c } };
+    if (c && (STEPS.includes(d) || d === 'review')) return { view: 'unit', techId: b, activity: { kind: d, techId: b, subId: c } };
     if (c === 'skip' && !d) return { view: 'unit', techId: b, activity: { kind: 'skip', techId: b } };
     return { view: 'unit', techId: b };
   }

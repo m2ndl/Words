@@ -359,6 +359,7 @@ button { font: inherit; }
     position: fixed; inset: 0; z-index: 50;
     display: flex; align-items: center; justify-content: center;
     padding: 12px;
+    padding-inline: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
     background: rgba(17, 24, 39, 0.55);
 }
 .sheet {
@@ -388,7 +389,8 @@ button { font: inherit; }
 .sheet-foot > .btn-primary { flex: 1 1 auto; max-width: 420px; }
 .sheet-foot > .btn-secondary { flex: 0 1 auto; padding-inline: 16px; }
 @media (max-width: 520px) {
-    #activity-modal { padding: 0; align-items: stretch; }
+    #activity-modal { padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); align-items: stretch; }
+    #activity-modal .sheet-head { padding-top: max(12px, env(safe-area-inset-top)); }
     #activity-modal .sheet { max-width: none; max-height: none; height: 100%; border-radius: 0; }
 }
 /* Wider screens: a fixed height, so the sheet does not grow (and jump) when feedback appears. */
@@ -403,13 +405,14 @@ button { font: inherit; }
 .confirm-actions { display: flex; flex-direction: column; gap: 10px; }
 
 .drawer { position: fixed; inset: 0; z-index: 70; visibility: hidden; transition: visibility 0s linear 0.25s; }
-.drawer.is-open { visibility: visible; transition-delay: 0s; }
+.drawer.is-open { visibility: visible; transition: none; }
 .drawer-backdrop { position: absolute; inset: 0; background: rgba(17, 24, 39, 0.45); opacity: 0; transition: opacity 0.25s ease; }
 .drawer.is-open .drawer-backdrop { opacity: 1; }
 .drawer-panel {
     position: absolute; top: 0; bottom: 0; right: 0;
     width: min(300px, 86vw);
     padding: 16px;
+    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) 16px;
     border-radius: 20px 0 0 20px;
     overflow-y: auto;
     transform: translateX(100%);
@@ -459,6 +462,8 @@ button { font: inherit; }
 .q-sentence { margin: 0.25rem 0 1.25rem; font-size: 1.8rem; font-weight: 600; line-height: 1.6; direction: ltr; }
 .q-gloss { min-height: 1.2em; margin-bottom: 1rem; color: var(--text-muted); }
 .q-hint { margin-bottom: 0.75rem; font-size: 0.95rem; color: var(--text-muted); }
+.q-audio-answers { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
+.audio-status:empty { display: none; }
 .q-options-col { display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .q-options-col .option-button { width: min(100%, 360px); }
 .q-options-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
@@ -708,7 +713,7 @@ mark.diff { padding: 0 1px; border-radius: 4px; background: var(--pattern-soft);
     *, *::before, *::after {
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
-        transition-duration: 0.01ms !important;
+        transition: none !important;
         scroll-behavior: auto !important;
     }
 }

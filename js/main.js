@@ -24,7 +24,7 @@ class ModernPhonicsApp {
     this.themeManager = new ThemeManager();
     this.effectsManager = new EffectsManager();
     this.dataManager = new DataManager();
-    this.stateManager = new StateManager();
+    this.stateManager = new StateManager(() => this.showSaveWarning());
     this.audioManager = new AudioManager();
     this.effectsManager.soundManager.useContext(() => this.audioManager.getContext());
     this.uiManager = new UIManager(this.dataManager, this.stateManager, this.audioManager);
@@ -42,7 +42,12 @@ class ModernPhonicsApp {
     this.openedFrom = null;      // the page the open activity was started from
     this.leaving = false;        // an exit the learner already confirmed
 
-    setSoundOutLabel(this.stateManager.hintCount(SOUND_OUT_HINT) < SOUND_OUT_HINT_USES);
+    this.stateManager.onExternalChange = () => {
+      const route = parseRoute(location.hash);
+      if (this.inApp && !route.activity && !route.menu && !isDialogOpen(this.uiManager.elements.confirm_dialog)) {
+        this.renderPage(route);
+      }
+    };
     this.initEventListeners();
     this.boot();
     this.registerServiceWorker();
@@ -68,7 +73,8 @@ class ModernPhonicsApp {
     el.boot_loading.classList.remove('hidden');
     el.boot_error.classList.add('hidden');
     const manifest = Promise.race([this.audioManager.ready, new Promise(resolve => setTimeout(resolve, 4000))]);
-    const [loaded] = await Promise.all([this.dataManager.init(), manifest]);
+    const [loaded] = await Promise.all([this.dataManager.init(), manifest, this.stateManager.ready]);
+    setSoundOutLabel(this.stateManager.hintCount(SOUND_OUT_HINT) < SOUND_OUT_HINT_USES);
     el.boot_loading.classList.add('hidden');
     if (!loaded) {
       el.boot_error.classList.remove('hidden');
@@ -112,9 +118,7 @@ class ModernPhonicsApp {
 
   registerServiceWorker() {
     if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
-    const register = () => navigator.serviceWorker.register('./sw.js').catch(() => {});
-    if (document.readyState === 'complete') register();
-    else window.addEventListener('load', register, { once: true });
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 
   // ---------------- routes ----------------
@@ -193,7 +197,7 @@ class ModernPhonicsApp {
     const ui = this.uiManager;
     if (r.view === 'unit') {
       if (!ui.renderUnit(r.techId)) {
-        ui.toast('هذه الوحدة مقفلة بعد.');
+        ui.toast(this.dataManager.getTechnique(r.techId) ? 'هذه الوحدة مقفلة بعد.' : 'هذه الوحدة لم تعد ضمن الدورة.');
         return false;
       }
       this.audioManager.prefetch(this.dataManager.wordsForUnit(this.dataManager.getTechnique(r.techId)));
@@ -248,6 +252,13 @@ class ModernPhonicsApp {
   }
 
   // ---------------- progress transfer (note page) ----------------
+  showSaveWarning() {
+    const warning = document.getElementById('save-warning');
+    if (!warning?.classList.contains('hidden')) return;
+    warning.classList.remove('hidden');
+    this.uiManager?.toast(warning.querySelector('p').textContent, 8000);
+  }
+
   progressFile() {
     const blob = new Blob([JSON.stringify(this.stateManager.exportData())], { type: 'application/json' });
     const name = `words-progress-${new Date().toISOString().slice(0, 10)}.json`;
@@ -304,8 +315,13 @@ class ModernPhonicsApp {
       cancel: 'إلغاء'
     });
     if (!ok) return;
-    if (!this.stateManager.importData(data)) {
-      this.uiManager.toast('هذا الملف ليس نسخة من تقدّمك في هذه الدورة.');
+    try {
+      if (!await this.stateManager.importData(data)) {
+        this.uiManager.toast('هذا الملف ليس نسخة من تقدّمك في هذه الدورة.');
+        return;
+      }
+    } catch {
+      this.uiManager.toast('تعذّر حفظ النسخة في هذا المتصفح. احتفظ بملفك وحاول مرة أخرى.');
       return;
     }
     try { sessionStorage.setItem(IMPORTED_FLAG, '1'); } catch {}
@@ -345,6 +361,7 @@ class ModernPhonicsApp {
     document.getElementById('menu-note').addEventListener('click', () => this.replace(routes.note()));
 
     // Note page: save, send and open a copy of the progress; copy the e-mail address.
+    document.getElementById('warning-export-btn')?.addEventListener('click', () => this.downloadProgress());
     document.getElementById('export-btn').addEventListener('click', () => this.downloadProgress());
     const shareBtn = document.getElementById('share-btn');
     if (this.canShareFiles()) {
@@ -384,7 +401,10 @@ class ModernPhonicsApp {
 
       const speakerButton = target.closest('[data-speak]');
       if (speakerButton) {
-        this.audioManager.speak(speakerButton.dataset.speak, { el: speakerButton });
+        this.audioManager.speak(speakerButton.dataset.speak, {
+          el: speakerButton,
+          onend: played => { if (!played) this.uiManager.toast('تعذّر تشغيل الصوت. اضغط الكلمة للمحاولة مجدداً.'); }
+        });
         return;
       }
 

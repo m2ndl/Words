@@ -100,10 +100,11 @@ export class UIManager {
   renderHome() {
     const techniques = this.data.getTechniques();
     const next = this.state.nextStep(techniques);
-    const due = this.state.getDueReviewKeys(99).length;
+    const due = this.state.getDueReviewQuestions(this.data.reviewQuestions).length;
+    const round = Math.min(due, this.state.difficultySettings.questionsPerSession);
     const review = due ? `
       <button class="review-row" data-go="${routes.review()}">
-        <span>🔁 مراجعة اليوم</span><span class="review-count">${due} ${due === 1 ? 'سؤال' : due === 2 ? 'سؤالان' : due <= 10 ? 'أسئلة' : 'سؤالاً'} ⬅</span>
+        <span>🔁 مراجعة اليوم</span><span class="review-count">${due > round ? `هذه الجولة: ${round} من ${due}` : `أسئلة اليوم: ${due}`} ⬅</span>
       </button>` : '';
 
     const el = this.elements.home_view;
@@ -174,7 +175,7 @@ export class UIManager {
 
   // For learners who already know a unit: a short test that skips it (not shown once the unit is mastered).
   skipLink(tech) {
-    if (this.state.getTechniqueProgress(tech.id).mastered) return '';
+    if (this.state.isTechniqueMastered(tech)) return '';
     return `<div class="skip-unit"><button class="btn-text" data-go="${routes.skip(tech.id)}">⏭️ أعرف هذه الوحدة — اختبرني</button></div>`;
   }
 
@@ -187,14 +188,11 @@ export class UIManager {
       ? `<span class="mini-bar" aria-hidden="true"><span style="width:${Math.round(done / total * 100)}%"></span></span>` : '';
   }
 
-  // One line per open unit, and the first locked one; the other locked units stay out of sight.
   // A locked unit explains itself when tapped.
   unitRows(techniques, next) {
-    const firstLocked = techniques.findIndex((_, i) => !this.state.isTechniqueUnlocked(i, techniques));
     return techniques.map((tech, i) => {
       const unlocked = this.state.isTechniqueUnlocked(i, techniques);
-      if (!unlocked && i !== firstLocked) return '';
-      const mastered = this.state.getTechniqueProgress(tech.id).mastered;
+      const mastered = this.state.isTechniqueMastered(tech);
       const current = !!next && next.index === i;
       const status = mastered ? '✓' : !unlocked ? '🔒' : current ? '▸' : '';
       const statusText = mastered ? 'أُتقنت' : !unlocked ? 'مقفلة' : current ? 'الوحدة الحالية' : '';
@@ -224,7 +222,12 @@ export class UIManager {
     if (!tech || !this.state.isTechniqueUnlocked(index, techniques)) return false;
     const next = this.state.nextStep(techniques);
     const target = next && next.tech.id === tech.id ? next : this.firstOpenInUnit(tech, index, techniques);
-    const free = this.state.isUnitFree(index);
+    const free = this.state.isUnitFree(index, techniques);
+    const groups = [];
+    tech.subSkills.forEach(sub => {
+      if (!groups.length || sub.sectionTitle) groups.push({ title: sub.sectionTitle, rows: [] });
+      groups[groups.length - 1].rows.push(this.lessonRow(tech, index, sub, target, techniques));
+    });
 
     const el = this.elements.unit_view;
     el.innerHTML = `
@@ -238,7 +241,9 @@ export class UIManager {
       </div>
       ${free ? '<p class="unit-free-note">هذه الوحدة مفتوحة لك.</p>' : ''}
       ${this.unitBar(tech)}
-      <ol class="lesson-list">${tech.subSkills.map(sub => this.lessonRow(tech, index, sub, target, techniques)).join('')}</ol>
+      ${groups.map(group => `
+        ${group.title ? `<h2 class="section-title">${ar(group.title)}</h2>` : ''}
+        <ol class="lesson-list">${group.rows.join('')}</ol>`).join('')}
       ${this.skipLink(tech)}`;
     this.fallbackPictures(el);
     this.setHeader(ar(tech.name_ar), false);
