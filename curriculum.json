@@ -14,8 +14,8 @@
           "name": "الأصوات القصيرة: a e i o u",
           "icon": "🔈",
           "focus": ["a", "e", "i", "o", "u"],
-          "tip": "في الكلمات القصيرة يُنطق الحرف المتحرك غالباً بصوته القصير، لا باسمه.",
-          "learn_info": "<b>لكل حرف متحرك اسمٌ وصوت.</b> نقول <b>اسمه</b> في الأبجدية (A · E · I · O · U)، لكننا في أغلب الكلمات القصيرة نسمع <b>صوتاً قصيراً</b> يختلف عن الاسم.<br><br>استمع إلى الصوت القصير لكل حرف:<div class='learn-row'><b>`a`</b> {cat}</div><div class='learn-row'><b>`e`</b> {bed}</div><div class='learn-row'><b>`i`</b> {six}</div><div class='learn-row'><b>`o`</b> {box}</div><div class='learn-row'><b>`u`</b> {bus}</div><br><b>انتبه:</b> صوتا e و i متقاربان، والفرق بينهما يغيّر المعنى:<br>{pen ≠ pin}{bed ≠ bid}",
+          "tip": "في الكلمات القصيرة تُنطق a و e و i و o و u غالباً بصوتها القصير، لا باسمها.",
+          "learn_info": "<b>لكل حرف من a e i o u اسمٌ وصوت.</b> نقول <b>اسمه</b> في الأبجدية (A · E · I · O · U)، لكننا في أغلب الكلمات القصيرة نسمع <b>صوتاً قصيراً</b> يختلف عن الاسم.<br><br>استمع إلى الصوت القصير لكل حرف:<div class='learn-row'><b>`a`</b> {cat}</div><div class='learn-row'><b>`e`</b> {bed}</div><div class='learn-row'><b>`i`</b> {six}</div><div class='learn-row'><b>`o`</b> {box}</div><div class='learn-row'><b>`u`</b> {bus}</div><br><b>انتبه:</b> صوتا e و i متقاربان، والفرق بينهما يغيّر المعنى:<br>{pen ≠ pin}{bed ≠ bid}",
           "examples": [
             {"before": "cat", "after": "cat"},
             {"before": "bed", "after": "bed"},
@@ -338,7 +338,7 @@
           "heartWords": ["I", "a", "the", "is", "his", "has", "my", "you", "to", "and"]
         }
       ],
-      "intro": "قراءة الكلمات القصيرة بجمع أصوات حروفها: حرف ساكن + حرف متحرك قصير + حرف ساكن."
+      "intro": "قراءة الكلمات القصيرة بجمع أصوات حروفها: c-a-t ← cat."
     },
     {
       "id": "u2_digraphs",
@@ -354,8 +354,8 @@
           "name": "sh و ch",
           "icon": "🐟",
           "focus": ["sh", "ch", "tch"],
-          "tip": "sh = ش، و ch = تش. و tch بعد حرف متحرك قصير = تش أيضاً.",
-          "learn_info": "<b>حرفان = صوت واحد.</b><br><b>sh</b> = <b>ش</b>:<br>{ship} · {shop} · {fish} · {cash}<br><b>ch</b> = <b>تش</b>:<br>{chip} · {chat} · {much} · {rich}<br><b>tch</b> = تش أيضاً، وتأتي بعد حرف متحرك قصير:<br>{catch} · {match}<br><br><b>انتبه:</b><br>{ship ≠ chip}{shop ≠ chop}",
+          "tip": "sh = ش، و ch = تش. و tch = تش أيضاً، كما في catch.",
+          "learn_info": "<b>حرفان = صوت واحد.</b><br><b>sh</b> = <b>ش</b>:<br>{ship} · {shop} · {fish} · {cash}<br><b>ch</b> = <b>تش</b>:<br>{chip} · {chat} · {much} · {rich}<br><b>tch</b> = تش أيضاً:<br>{catch} · {match}<br><br><b>انتبه:</b><br>{ship ≠ chip}{shop ≠ chop}",
           "examples": [
             {"before": "ship", "after": "chip", "kind": "pair"},
             {"before": "shop", "after": "chop", "kind": "pair"},
@@ -398,8 +398,8 @@
           "name": "ck و ng و nk",
           "icon": "💍",
           "focus": ["ck", "ng", "nk"],
-          "tip": "ck = k بعد حرف متحرك قصير. و ng صوت واحد من الأنف — لا تنطق g في آخره.",
-          "learn_info": "<b>ck</b> = صوت <b>k</b>، ويأتي بعد حرف متحرك قصير:<br>{back} · {neck} · {sick} · {rock} · {duck}<br><b>ng</b> صوت واحد يخرج من الأنف. <b>لا تنطق g في آخره:</b><br>{sing} · {ring} · {long} · {song}<br><b>nk</b> = صوت ng ثم k:<br>{bank} · {pink} · {sink}",
+          "tip": "ck = k، كما في back. و ng صوت واحد من الأنف — لا تنطق g في آخره.",
+          "learn_info": "<b>ck</b> = صوت <b>k</b>:<br>{back} · {neck} · {sick} · {rock} · {duck}<br><b>ng</b> صوت واحد يخرج من الأنف. <b>لا تنطق g في آخره:</b><br>{sing} · {ring} · {long} · {song}<br><b>nk</b> = صوت ng ثم k:<br>{bank} · {pink} · {sink}",
           "examples": [
             {"before": "back", "after": "back"},
             {"before": "neck", "after": "neck"},
@@ -540,7 +540,7 @@
     {
       "id": "u3_blends",
       "name": "Consonant Blends",
-      "name_ar": "حرفان ساكنان متجاوران",
+      "name_ar": "حرفان يُنطقان معاً",
       "icon": "🛑",
       "keyword": "stop",
       "keywordFocus": ["st"],
@@ -548,11 +548,11 @@
       "subSkills": [
         {
           "id": "u3_start",
-          "name": "حرفان ساكنان في أول الكلمة",
+          "name": "حرفان معاً في أول الكلمة",
           "icon": "🛑",
           "focus": ["st", "sp", "sk", "sm", "sn", "sl", "sw", "pl", "bl", "cl", "fl", "gl", "br", "cr", "dr", "fr", "gr", "tr"],
-          "tip": "انطق الحرفين معاً مباشرة، ولا تضع حرفاً متحركاً قبلهما أو بينهما: stop وليس «إستوب».",
-          "learn_info": "في العربية لا تبدأ الكلمة بحرفين ساكنين، لذلك نميل إلى إضافة صوت قبلهما أو بينهما (فنقول «إستوب» أو «بِلاك»).<br>في الإنجليزية <b>انطق الحرفين معاً مباشرة</b>:<br>{stop} · {step} · {swim} · {spot}<br>{plan} · {black} · {clock} · {flag}<br>{trip} · {drop} · {grab} · {drum}<br><br><b>نصيحة:</b> قل الكلمة ببطء: s-t-o-p، ثم أسرع حتى يلتصق الحرفان.",
+          "tip": "انطق الحرفين معاً مباشرة، ولا تضف صوتاً قبلهما أو بينهما: stop وليس «إستوب».",
+          "learn_info": "في العربية لا تبدأ الكلمة بحرفين متلاصقين، لذلك نميل إلى إضافة صوت قبلهما أو بينهما (فنقول «إستوب» أو «بِلاك»).<br>في الإنجليزية <b>انطق الحرفين معاً مباشرة</b>:<br>{stop} · {step} · {swim} · {spot}<br>{plan} · {black} · {clock} · {flag}<br>{trip} · {drop} · {grab} · {drum}<br><br><b>نصيحة:</b> قل الكلمة ببطء: s-t-o-p، ثم أسرع حتى يلتصق الحرفان.",
           "examples": [
             {"before": "stop", "after": "stop"},
             {"before": "step", "after": "step"},
@@ -594,10 +594,10 @@
         },
         {
           "id": "u3_end",
-          "name": "حرفان ساكنان في آخر الكلمة",
+          "name": "حرفان معاً في آخر الكلمة",
           "icon": "✋",
           "focus": ["nd", "nt", "st", "mp", "lp", "sk", "ft", "lk", "nch", "xt"],
-          "tip": "انطق كل الحروف حتى آخر الكلمة: hand (n ثم d)، ولا تضف حرفاً متحركاً بعدها.",
+          "tip": "انطق كل الحروف حتى آخر الكلمة: hand (n ثم d)، ولا تضف صوتاً بعدها.",
           "learn_info": "اقرأ <b>كل</b> الحروف حتى آخر الكلمة. لا تُسقط الحرف الأخير، ولا تضف بعده صوتاً:<br>{hand} · {went} · {best} · {jump}<br>{help} · {desk} · {gift} · {milk}<br>{lunch} · {next}",
           "examples": [
             {"before": "hand", "after": "hand"},
@@ -688,7 +688,7 @@
           "heartWords": ["have", "said", "do", "one", "two", "they", "for", "from"]
         }
       ],
-      "intro": "حرفان ساكنان متجاوران في أول الكلمة أو آخرها، تُنطق كلها دون إضافة حرف متحرك."
+      "intro": "حرفان متلاصقان في أول الكلمة أو آخرها، يُنطقان معاً دون إضافة أي صوت."
     },
     {
       "id": "u4_endings",
@@ -749,7 +749,7 @@
           "icon": "⏱️",
           "focus": ["-ed", "-ing"],
           "tip": "-ed للماضي: تُنطق ت أو د، أو «إد» بعد t و d. و -ing تعني «يحدث الآن» وتنتهي بصوت ng.",
-          "learn_info": "<b>-ed</b> تجعل الفعل في الماضي، ولها ثلاثة أصوات:<br>• <b>ت</b>: {helped} · {jumped} · {fixed}<br>• <b>د</b>: {filled} · {planned} · {begged}<br>• <b>إد</b> بعد t و d: {ended} · {rested} · {tested}<br><br><b>-ing</b> = يحدث الآن، وتنتهي بصوت ng:<br>{jump > jumping}{help > helping}<br><br>إذا انتهت الكلمة بحرف متحرك قصير ثم حرف ساكن واحد، <b>نضاعف</b> الحرف الأخير:<br>{stop > stopped}{run > running}",
+          "learn_info": "<b>-ed</b> تجعل الفعل في الماضي، ولها ثلاثة أصوات:<br>• <b>ت</b>: {helped} · {jumped} · {fixed}<br>• <b>د</b>: {filled} · {planned} · {begged}<br>• <b>إد</b> بعد t و d: {ended} · {rested} · {tested}<br><br><b>-ing</b> = يحدث الآن، وتنتهي بصوت ng:<br>{jump > jumping}{help > helping}<br><br>في الكلمات القصيرة مثل stop و run <b>نضاعف</b> الحرف الأخير:<br>{stop > stopped}{run > running}",
           "examples": [
             {"before": "help", "after": "helped"},
             {"before": "fill", "after": "filled"},
@@ -851,8 +851,8 @@
           "name": "a_e و i_e",
           "icon": "🍰",
           "focus": ["a_e", "i_e"],
-          "tip": "الـ e الأخيرة لا تُنطق، وتجعل الحرف المتحرك قبلها يُنطق باسمه: hat ← hate، و kit ← kite.",
-          "learn_info": "<b>القاعدة:</b> إذا انتهت الكلمة بحرف <b>e</b> بعد حرفٍ ساكنٍ واحد، فإن <b>e لا تُنطق</b>، لكنها تجعل الحرف المتحرك الذي قبلها <b>يُنطق باسمه</b> كما في الأبجدية.<br>{hat > hate}{plan > plane}{mad > made}<br>صارت <b>a</b> تُنطق مثل اسم الحرف <b>A</b>.<br>{kit > kite}{bit > bite}{hid > hide}<br>وصارت <b>i</b> تُنطق مثل اسم الحرف <b>I</b>.<br><br>كلمات مهمة:<br>{name} · {make} · {late} · {time} · {nine} · {five} · {like}<br><br><b>كلمات شائعة لا تتبع القاعدة (احفظها):</b> `have · come · some · give · live`",
+          "tip": "الـ e الأخيرة لا تُنطق، وتجعل الحرف الذي قبلها (a أو i أو o أو u) يُنطق باسمه: hat ← hate، و kit ← kite.",
+          "learn_info": "<b>القاعدة:</b> إذا انتهت الكلمة بحرف <b>e</b>، فإن <b>e لا تُنطق</b>، لكنها تجعل a أو i أو o أو u التي قبلها <b>تُنطق باسمها</b> كما في الأبجدية.<br>{hat > hate}{plan > plane}{mad > made}<br>صارت <b>a</b> تُنطق مثل اسم الحرف <b>A</b>.<br>{kit > kite}{bit > bite}{hid > hide}<br>وصارت <b>i</b> تُنطق مثل اسم الحرف <b>I</b>.<br><br>كلمات مهمة:<br>{name} · {make} · {late} · {time} · {nine} · {five} · {like}<br><br><b>كلمات شائعة لا تتبع القاعدة (احفظها):</b> `have · come · some · give · live`",
           "examples": [
             {"before": "hat", "after": "hate"},
             {"before": "plan", "after": "plane"},
@@ -943,8 +943,8 @@
           "name": "go و me و my",
           "icon": "✈️",
           "focus": ["-o", "-e", "-i", "-y", "e_e"],
-          "tip": "الحرف المتحرك في آخر الكلمة القصيرة يُنطق غالباً باسمه: go · me · hi. و y في آخر الكلمة القصيرة تُنطق مثل اسم الحرف I: my · fly.",
-          "learn_info": "عندما يقع الحرف المتحرك في <b>آخر</b> الكلمة القصيرة يُنطق غالباً <b>باسمه</b>:<br>{go} · {no} · {so}<br>{me} · {he} · {we} · {be}<br>{hi}<br><br><b>y</b> في آخر الكلمة القصيرة تُنطق مثل اسم الحرف <b>I</b>:<br>{my} · {by} · {fly} · {try} · {dry} · {sky} · {why}<br><br><b>e_e</b> قليلة لكنها مهمة: {these}",
+          "tip": "إذا جاءت o أو e أو i في آخر الكلمة القصيرة تُنطق غالباً باسمها: go · me · hi. و y في آخر الكلمة القصيرة تُنطق مثل اسم الحرف I: my · fly.",
+          "learn_info": "عندما تأتي o أو e أو i في <b>آخر</b> الكلمة القصيرة تُنطق غالباً <b>باسمها</b>:<br>{go} · {no} · {so}<br>{me} · {he} · {we} · {be}<br>{hi}<br><br><b>y</b> في آخر الكلمة القصيرة تُنطق مثل اسم الحرف <b>I</b>:<br>{my} · {by} · {fly} · {try} · {dry} · {sky} · {why}<br><br><b>e_e</b> قليلة لكنها مهمة: {these}",
           "examples": [
             {"before": "go", "after": "go"},
             {"before": "no", "after": "no"},
@@ -1030,12 +1030,12 @@
           "heartWords": ["give", "live", "love", "were", "done"]
         }
       ],
-      "intro": "الـ e في آخر الكلمة لا تُنطق، لكنها تجعل الحرف المتحرك قبلها يُنطق باسمه."
+      "intro": "الـ e في آخر الكلمة لا تُنطق، لكنها تجعل a أو i أو o أو u قبلها تُنطق باسمها."
     },
     {
       "id": "u6_teams",
       "name": "Vowel Teams",
-      "name_ar": "فرق الحروف المتحركة",
+      "name_ar": "فِرق الحروف",
       "icon": "🌧️",
       "keyword": "rain",
       "keywordFocus": ["ai"],
@@ -1223,12 +1223,12 @@
           "heartWords": ["again", "any", "many", "friend", "eye"]
         }
       ],
-      "intro": "حرفان متحركان معاً يكوّنان صوتاً واحداً، وغالباً يُنطق مثل اسم الحرف."
+      "intro": "حرفان معاً (مثل ee و ai) يكوّنان صوتاً واحداً، وغالباً يُنطق مثل اسم الحرف."
     },
     {
       "id": "u7_r_vowels",
       "name": "Vowels with R",
-      "name_ar": "الحروف المتحركة مع r",
+      "name_ar": "حرف r يغيّر الصوت",
       "icon": "🚗",
       "keyword": "car",
       "keywordFocus": ["ar"],
@@ -1240,7 +1240,7 @@
           "icon": "🚗",
           "focus": ["ar", "or", "ore"],
           "tip": "ar كما في car، و or و ore كما في for و more.",
-          "learn_info": "عندما يأتي <b>r</b> بعد حرف متحرك يتغيّر صوته:<br><b>ar</b> كما في car:<br>{cat > cart}{had > hard}{pat > part}<br><b>or</b> كما في for:<br>{spot > sport}{shot > short}{pot > port}<br><b>ore</b> تُنطق مثل or:<br>{more} · {store} · {score}",
+          "learn_info": "عندما يأتي <b>r</b> بعد a أو o أو e أو i أو u يتغيّر الصوت:<br><b>ar</b> كما في car:<br>{cat > cart}{had > hard}{pat > part}<br><b>or</b> كما في for:<br>{spot > sport}{shot > short}{pot > port}<br><b>ore</b> تُنطق مثل or:<br>{more} · {store} · {score}",
           "examples": [
             {"before": "cat", "after": "cart"},
             {"before": "had", "after": "hard"},
@@ -1418,12 +1418,12 @@
           "heartWords": ["four", "door", "your", "word", "work", "there", "where"]
         }
       ],
-      "intro": "حرف r بعد الحرف المتحرك يغيّر صوته: car · for · her · hair · ear."
+      "intro": "حرف r يغيّر صوت الحرف الذي قبله: car · for · her · hair · ear."
     },
     {
       "id": "u8_more_vowels",
       "name": "More Vowel Sounds",
-      "name_ar": "أصوات أخرى للحروف المتحركة",
+      "name_ar": "أصوات أخرى للحروف",
       "icon": "🌙",
       "keyword": "moon",
       "keywordFocus": ["oo"],
@@ -1611,7 +1611,7 @@
           "heartWords": ["could", "would", "should", "because", "school"]
         }
       ],
-      "intro": "أصوات أخرى للحروف المتحركة: oo بصوتين، و ou/ow، و oi/oy، و aw/au/all."
+      "intro": "أصوات أخرى: oo بصوتين، و ou/ow، و oi/oy، و aw/au/all."
     },
     {
       "id": "u9_longer",
@@ -1628,7 +1628,7 @@
           "icon": "🍚",
           "focus": ["ce", "ci", "cy", "ge", "gi", "gy", "dge"],
           "tip": "c قبل e أو i أو y = س. و g قبلها غالباً = ج (وليس دائماً: get · give · girl).",
-          "learn_info": "لحرف <b>c</b> صوتان:<br><b>ك</b> قبل a و o و u: {cat} · {cup} · {car}<br><b>س</b> قبل e و i و y: {city} · {face} · {rice} · {nice}<br><br>لحرف <b>g</b> صوتان:<br><b>كما في go</b> قبل a و o و u: {go} · {bag} · {got}<br><b>ج</b> (كالجيم الفصيحة) <b>غالباً</b> قبل e و i و y: {page} · {age} · {large} · {magic}<br><b>انتبه:</b> كلمات شائعة لا تتبع القاعدة: {get} · {give} · {girl}<br><b>dge</b> = ج أيضاً بعد حرف متحرك قصير: {bridge} · {edge}",
+          "learn_info": "لحرف <b>c</b> صوتان:<br><b>ك</b> قبل a و o و u: {cat} · {cup} · {car}<br><b>س</b> قبل e و i و y: {city} · {face} · {rice} · {nice}<br><br>لحرف <b>g</b> صوتان:<br><b>كما في go</b> قبل a و o و u: {go} · {bag} · {got}<br><b>ج</b> (كالجيم الفصيحة) <b>غالباً</b> قبل e و i و y: {page} · {age} · {large} · {magic}<br><b>انتبه:</b> كلمات شائعة لا تتبع القاعدة: {get} · {give} · {girl}<br><b>dge</b> = ج أيضاً: {bridge} · {edge}",
           "examples": [
             {"before": "city", "after": "city"},
             {"before": "face", "after": "face"},
@@ -1716,11 +1716,11 @@
         },
         {
           "id": "u9_long",
-          "name": "كلمات من مقطعين",
+          "name": "كلمات من جزأين",
           "icon": "🧩",
           "focus": [],
-          "tip": "قسّم الكلمة الطويلة إلى مقاطع واقرأ كل مقطع وحده: sis·ter · num·ber · ta·ble.",
-          "learn_info": "<b>اقرأ الكلمة الطويلة على مقاطع:</b><br>١) ابحث عن الحروف المتحركة.<br>٢) قسّم بين الحرفين الساكنين: `sis·ter · win·dow · nap·kin · pen·cil`<br>{sister} · {window} · {napkin} · {pencil}<br>٣) <b>le</b> في آخر الكلمة تُنطق مثل «ل»: `ta·ble · ap·ple · lit·tle`<br>{table} · {apple} · {little}<br>٤) <b>y</b> في آخر كلمة من مقطعين تُنطق مثل اسم الحرف E: {happy} · {baby} · {funny}",
+          "tip": "قسّم الكلمة الطويلة إلى أجزاء واقرأ كل جزء وحده: sis·ter · num·ber · ta·ble.",
+          "learn_info": "<b>اقرأ الكلمة الطويلة جزءاً جزءاً:</b><br>١) ابحث عن a e i o u.<br>٢) قسّم بين الحرفين المتلاصقين في الوسط: `sis·ter · win·dow · nap·kin · pen·cil`<br>{sister} · {window} · {napkin} · {pencil}<br>٣) <b>le</b> في آخر الكلمة تُنطق مثل «ل»: `ta·ble · ap·ple · lit·tle`<br>{table} · {apple} · {little}<br>٤) <b>y</b> في آخر كلمة من جزأين تُنطق مثل اسم الحرف E: {happy} · {baby} · {funny}",
           "examples": [
             {"before": "sister", "after": "sister"},
             {"before": "number", "after": "number"},
@@ -1806,7 +1806,7 @@
           "heartWords": ["people", "water", "money", "mother", "brother", "son"]
         }
       ],
-      "intro": "تهجئات أقل شيوعاً، وحروف صامتة، وطريقة قراءة الكلمات الأطول على مقاطع."
+      "intro": "تهجئات أقل شيوعاً، وحروف صامتة، وطريقة قراءة الكلمات الأطول جزءاً جزءاً."
     }
   ],
   "glossary": {
