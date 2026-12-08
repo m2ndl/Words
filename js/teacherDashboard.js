@@ -54,6 +54,7 @@ export class TeacherDashboard {
       <section class="panel" aria-labelledby="acc-title">
         <h2 id="acc-title" class="panel-title">دقّتك في كل درس</h2>
         <p class="hint">من أول محاولة في التمارين والاختبارات. الدرس الذي نتيجته أقل من 60% يحتاج مراجعة.</p>
+        ${stats.hasLegacyDrills ? '<p class="hint">تبدأ دقّة التمارين من التحديث الذي ميّز المحاولة الأولى عن الإعادة. تشمل النسبة أيضاً اختباراتك السابقة.</p>' : ''}
         ${stats.units}
       </section>
 
@@ -71,15 +72,15 @@ export class TeacherDashboard {
     const qCount = this.container.querySelector('#input-qcount');
     const qVal = this.container.querySelector('#val-qcount');
     qCount.addEventListener('input', () => { qVal.textContent = qCount.value; });
-    qCount.addEventListener('change', () => { this.state.difficultySettings.questionsPerSession = Number(qCount.value); this.state.saveDifficultySettings(); });
+    qCount.addEventListener('change', () => { this.state.setDifficulty('questionsPerSession', Number(qCount.value)); });
 
     const pass = this.container.querySelector('#input-pass');
     const passVal = this.container.querySelector('#val-pass');
     pass.addEventListener('input', () => { passVal.textContent = pass.value + '%'; });
-    pass.addEventListener('change', () => { this.state.difficultySettings.passingScore = Number(pass.value) / 100; this.state.saveDifficultySettings(); });
+    pass.addEventListener('change', () => { this.state.setDifficulty('passingScore', Number(pass.value) / 100); });
 
     const auto = this.container.querySelector('#input-auto');
-    auto.addEventListener('change', () => { this.state.difficultySettings.autoAdvance = !!auto.checked; this.state.saveDifficultySettings(); });
+    auto.addEventListener('change', () => { this.state.setDifficulty('autoAdvance', !!auto.checked); });
 
     const unlock = this.container.querySelector('#input-unlock');
     unlock.addEventListener('change', () => this.state.setUnlockAll(unlock.checked));
@@ -88,11 +89,12 @@ export class TeacherDashboard {
   _collectStats() {
     const responses = this.state.responses || [];
     const bySub = {};
-    responses.filter(r => r.type !== 'say').forEach(r => {
+    // Older drill records do not identify retries. Their saved lesson scores remain available.
+    const scored = responses.filter(r => r.type !== 'say' && (r.firstAttempt ?? r.step !== 'drill'));
+    scored.forEach(r => {
       const s = bySub[r.sub] || (bySub[r.sub] = { ok: 0, n: 0 });
       s.n++; if (r.ok) s.ok++;
     });
-    const scored = responses.filter(r => r.type !== 'say');
     const accuracy = scored.length ? `${Math.round(scored.filter(r => r.ok).length / scored.length * 100)}%` : '—';
 
     const techniques = this.data.getTechniques();
@@ -108,7 +110,7 @@ export class TeacherDashboard {
       }).join('');
       if (!rows && !done) return '';
       return `<div class="dash-unit">
-        <div class="dash-unit-head"><span>${t.icon} الوحدة ${i + 1}: ${ar(t.name_ar)} ${p.mastered ? '<span aria-label="أُتقنت">✅</span>' : ''}</span>
+        <div class="dash-unit-head"><span>${t.icon} الوحدة ${i + 1}: ${ar(t.name_ar)} ${this.state.isTechniqueMastered(t) ? '<span aria-label="أُتقنت">✅</span>' : ''}</span>
           <span class="hint">${done} من ${t.subSkills.length * 3} خطوات</span></div>
         ${rows}
       </div>`;
@@ -130,7 +132,8 @@ export class TeacherDashboard {
     return {
       streak: this.state.userProgress.streak || 0,
       wordsLearned: this.state.countWordsLearned(techniques),
-      reviewDue: this.state.getDueReviewKeys(99).length,
+      reviewDue: this.state.getDueReviewQuestions(this.data.reviewQuestions).length,
+      hasLegacyDrills: responses.some(r => r.step === 'drill' && r.firstAttempt === undefined),
       accuracy, units, confusions
     };
   }

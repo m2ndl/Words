@@ -1,4 +1,5 @@
 'use strict';
+import { reviewKey } from './dataManager.js';
 import { QuestionRenderer } from './questionRenderer.js';
 import { ar, expandLearnMarkup, highlightFocus, highlightPart, diffHighlight, speakerButton, wordButton } from './textUtils.js';
 import { soundOutButton, soundOut } from './soundOut.js';
@@ -12,7 +13,7 @@ const LEAVE_MESSAGES = {
     quiz: { title: 'تخرج من الاختبار؟', text: 'لن تُحفظ نتيجة هذا الاختبار، وستبدؤه من جديد في المرة القادمة.', cancel: 'تابع الاختبار', ok: 'نعم، اخرج' },
     skip: { title: 'توقف الاختبار؟', text: 'لن يُحفظ ما أجبته، وتستطيع أن تعيده من صفحة الوحدة.', cancel: 'تابع الاختبار', ok: 'نعم، توقّف' }
 };
-// Skipping a unit: a short test drawn from all its lessons' tests; SKIP_PASS of SKIP_ITEMS right skips it.
+// Sample at least one item per lesson. The passing fraction is 7/8, rounded up for longer units.
 const SKIP_ITEMS = 8, SKIP_PASS = 7;
 // Learn shows this many example cards (heart-word lessons show all their words).
 const LEARN_EXAMPLES = 4;
@@ -56,7 +57,7 @@ export class GameEngine {
         el.modal_progress.innerHTML = '';
         el.modal_body.classList.remove('fade-out');
         let started;
-        if (activity.kind === 'review') started = this.startReview();
+        if (activity.kind === 'review') started = this.startReview(activity.techId, activity.subId);
         else if (activity.kind === 'skip') started = this.startSkipTest(activity.techId);
         else started = this.runActivity(activity.techId, activity.subId, activity.kind);
         if (!started) return false;
@@ -223,6 +224,7 @@ export class GameEngine {
             firstTryCorrect: 0,
             results: [],
             selfChecks: [],
+            deferred: [],
             locked: false,
             advancing: false,
             done: false,
@@ -303,10 +305,10 @@ export class GameEngine {
         const target = ['sort', 'build', 'say'].includes(q.type) ? q.word : q.type === 'sentence' ? q.text : q.answer;
         this.state.logResponse({
             tech: q.techniqueId, sub: q.subSkillId, step: session.step, qid: q.id, type: q.type,
-            target, chosen: result.chosen, ok: !!result.correct
+            target, chosen: result.chosen, ok: !!result.correct, firstAttempt: !q._requeued
         });
         if (session.step === 'review') {
-            this.state.updateReview(`${q.techniqueId}|${q.subSkillId}|${q.id}`, !!result.correct);
+            this.state.updateReview(reviewKey(q.techniqueId, q.id), !!result.correct);
         }
         // Practice: a missed item comes back once at the end of the session.
         if (session.step === 'drill' && !result.correct && !q._requeued) {
@@ -353,10 +355,19 @@ export class GameEngine {
         }
     }
 
+    deferQuestion() {
+        const session = this.state.activitySession;
+        if (session.locked || session.advancing || session.done) return;
+        session.locked = true;
+        session.deferred.push(session.questions[session.currentIndex]);
+        this.nextQuestion();
+    }
+
     nextQuestion() {
         const session = this.state.activitySession;
         if (!session.questions || session.done || session.advancing) return;
         session.advancing = true;
+        this.audio.stop();
         session.currentIndex++;
         if (session.currentIndex < session.questions.length) this.renderCurrentQuestion();
         else this.endSession();
@@ -413,7 +424,7 @@ export class GameEngine {
                     if (!soundOut(this.audio, target, wordEl, null, button)) this.audio.speak(target, { el: button });
                 };
                 after = chosenWord
-                    ? () => this.audio.speak(chosenWord, { el: wordButtonIn('.fb-chosen'), onend: () => setTimeout(sayTarget, 350) })
+                    ? () => this.audio.speak(chosenWord, { el: wordButtonIn('.fb-chosen'), onend: () => this.audio.afterPause(sayTarget) })
                     : sayTarget;
             }
         }
@@ -459,18 +470,23 @@ export class GameEngine {
     }
 
     // ---------------- review ----------------
-    startReview() {
-        const keys = this.state.getDueReviewKeys();
-        const questions = keys.map(key => {
-            const [techniqueId, subSkillId, qid] = key.split('|');
-            const q = this.data.findQuestion(techniqueId, subSkillId, qid);
-            return q ? { ...q, techniqueId, subSkillId } : null;
-        }).filter(Boolean);
+    startReview(techniqueId = null, subSkillId = null) {
+        const due = this.state.getDueReviewQuestions(this.data.reviewQuestions);
+        const previous = this.state.activitySession;
+        let pool = due;
+        if (subSkillId) {
+            pool = due.filter(q => q.techniqueId === techniqueId && q.subSkillId === subSkillId);
+            if (previous.step === 'quiz' && previous.done && previous.techniqueId === techniqueId && previous.subSkillId === subSkillId) {
+                const misses = new Set(previous.results.filter(r => !r.correct).map(r => r.q.id));
+                if (misses.size) pool = pool.filter(q => misses.has(q.id));
+            }
+        }
+        const questions = pool.slice(0, this.state.difficultySettings.questionsPerSession);
         if (!questions.length) {
             this.ui.toast('لا توجد كلمات للمراجعة الآن. عُد غداً.');
             return false;
         }
-        this.state.activitySession = { techniqueId: null, subSkillId: null };
+        this.state.activitySession = { techniqueId, subSkillId };
         this.startSession('review', this.shuffleArray(questions));
         return true;
     }
@@ -481,11 +497,12 @@ export class GameEngine {
         const techniques = this.data.getTechniques();
         const index = techniques.findIndex(t => t.id === techId);
         const tech = techniques[index];
-        if (!tech || !this.state.isTechniqueUnlocked(index, techniques) || this.state.getTechniqueProgress(techId).mastered) return false;
+        if (!tech || !this.state.isTechniqueUnlocked(index, techniques) || this.state.isTechniqueMastered(tech)) return false;
         const pools = tech.subSkills.map(s => this.shuffleArray(s.quiz.questions.map(q => ({ ...q, techniqueId: tech.id, subSkillId: s.id }))));
+        const count = Math.max(SKIP_ITEMS, pools.length);
         const items = [];
-        for (let round = 0; items.length < SKIP_ITEMS && pools.some(p => p.length > round); round++) {
-            pools.forEach(p => { if (p[round] && items.length < SKIP_ITEMS) items.push(p[round]); });
+        for (let round = 0; items.length < count && pools.some(p => p.length > round); round++) {
+            pools.forEach(p => { if (p[round] && items.length < count) items.push(p[round]); });
         }
         this.state.activitySession = { techniqueId: tech.id, subSkillId: null };
         this.startSession('skip', this.shuffleArray(items));
@@ -513,7 +530,7 @@ export class GameEngine {
         // Skipped: every lesson counts as done. Only the items missed here join the daily review: the learner
         // showed they know the rest, and skipping several units must not leave hundreds of items to review.
         tech.subSkills.forEach(s => ['learn', 'drill', 'quiz'].forEach(st => this.state.markStepComplete(tech.id, s.id, st)));
-        const missed = this.state.activitySession.results.filter(r => !r.correct).map(({ q }) => `${q.techniqueId}|${q.subSkillId}|${q.id}`);
+        const missed = this.state.activitySession.results.filter(r => !r.correct).map(({ q }) => reviewKey(q.techniqueId, q.id));
         if (missed.length) this.state.addToReview(missed);
         this.state.markTechniqueMastered(tech.id);
         this.effects.createCelebrationBurst();
@@ -533,16 +550,42 @@ export class GameEngine {
         const session = this.state.activitySession;
         const { techniqueId, subSkillId, step } = session;
 
-        const total = session.results.length || 1;
+        const total = session.results.length;
         const right = session.firstTryCorrect;
-        const pct = Math.round((right / total) * 100);
-        const scoreLine = `${right} من ${total} ✓`;
+        const pct = total ? Math.round((right / total) * 100) : 0;
+        const scoreLine = total ? `${right} من ${total} ✓` : '';
+
+        // Keep answered items and their scores while the learner retries only the missing audio.
+        if (session.deferred.length && step !== 'review') {
+            this.showResult({
+                emoji: '🔊', title: 'بقيت أسئلة مؤجّلة', score: scoreLine,
+                advice: `عدد الأسئلة المؤجّلة: ${session.deferred.length}. يمكنك إكمالها عند عودة الصوت.`,
+                main: { label: 'أكمل الأسئلة المؤجّلة', onClick: () => {
+                    if (!session.done) return;
+                    this.setFooter(null);
+                    session.questions = session.deferred;
+                    session.deferred = [];
+                    session.currentIndex = 0;
+                    session.done = false;
+                    this.renderCurrentQuestion();
+                } },
+                secondary: { label: 'رجوع', onClick: () => this.nav.exit() }
+            });
+            return;
+        }
 
         if (step === 'review') {
+            const due = this.state.getDueReviewQuestions(this.data.reviewQuestions);
+            const remaining = subSkillId
+                ? due.filter(q => q.techniqueId === techniqueId && q.subSkillId === subSkillId).length : due.length;
+            const finish = subSkillId
+                ? { label: 'أعد الاختبار', onClick: () => this.nav.replace(routes.step(techniqueId, subSkillId, 'quiz')) }
+                : { label: 'تم ✓', onClick: () => this.nav.exit() };
             this.showResult({
-                emoji: '🔁', title: 'أنهيت المراجعة', score: scoreLine,
-                advice: 'ستعود الكلمات الصعبة في مراجعة قريبة.',
-                main: { label: 'تم ✓', onClick: () => this.nav.exit() }
+                emoji: '🔁', title: remaining ? 'انتهت هذه الجولة' : subSkillId ? 'أكملت مراجعة الدرس' : 'أنهيت مراجعة اليوم',
+                score: scoreLine, advice: remaining ? `الأسئلة المتبقية: ${remaining}` : 'ستعود الكلمات في موعد المراجعة القادم.',
+                main: remaining ? { label: 'تابع المراجعة ⬅', onClick: () => this.startReview(techniqueId, subSkillId) } : finish,
+                secondary: remaining ? finish : null
             });
             return;
         }
@@ -555,11 +598,11 @@ export class GameEngine {
         const subSkill = this.data.getSubSkill(techniqueId, subSkillId);
         const stepRoute = st => routes.step(techniqueId, subSkillId, st);
         const backToUnit = { label: 'رجوع', onClick: () => this.nav.exit() };
-        this.state.recordScore(subSkillId, step, right / total);
+        if (total) this.state.recordScore(subSkillId, step, right / total);
 
         if (step === 'drill') {
             this.state.markStepComplete(techniqueId, subSkillId, 'drill');
-            const ready = pct >= 60;
+            const ready = !total || pct >= 60;
             if (pct >= 80) this.effects.soundManager.playSuccessSound();
             this.showResult({
                 emoji: pct >= 80 ? '🎯' : '📖',
@@ -576,23 +619,25 @@ export class GameEngine {
         // quiz
         const passMark = this.state.difficultySettings.passingScore;
         if (right / total < passMark) {
+            const missed = session.results.filter(r => !r.correct).map(({ q }) => reviewKey(techniqueId, q.id));
+            this.state.addToReview(missed, { dueNow: true });
             this.showResult({
                 emoji: '💪',
                 title: 'لم تنجح هذه المرة',
                 score: `${scoreLine} — تحتاج ${Math.ceil(passMark * total - 1e-9)} للنجاح.`,
-                advice: 'راجع الدرس، ثم أعد الاختبار.',
-                main: { label: '📖 راجع الدرس', onClick: () => this.nav.replace(stepRoute('learn')) },
+                advice: 'يمكنك الآن مراجعة الأسئلة التي أخطأت فيها.',
+                main: { label: 'راجع أسئلة الدرس', onClick: () => this.nav.replace(stepRoute('review')) },
                 secondary: { label: 'أعد الاختبار', onClick: () => this.restart() }
             });
             return;
         }
 
+        const wasMastered = this.state.isTechniqueMastered(technique);
         this.state.markStepComplete(techniqueId, subSkillId, 'quiz');
-        this.state.addToReview(subSkill.quiz.questions.map(q => `${techniqueId}|${subSkillId}|${q.id}`));
+        this.state.addToReview(subSkill.quiz.questions.map(q => reviewKey(techniqueId, q.id)));
         const techniques = this.data.getTechniques();
         const index = techniques.indexOf(technique);
-        const masteredNow = technique.subSkills.every(ss => this.state.isStepComplete(techniqueId, ss.id, 'quiz'))
-            && !this.state.getTechniqueProgress(techniqueId).mastered;
+        const masteredNow = !wasMastered && this.state.isTechniqueMastered(technique);
         if (masteredNow) this.state.markTechniqueMastered(techniqueId);
         this.effects.createCelebrationBurst();
 

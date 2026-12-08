@@ -49,7 +49,7 @@ export class AudioManager {
         ['touchend', 'click', 'keydown'].forEach(ev =>
             document.addEventListener(ev, () => this.unlock(), { capture: true, passive: true }));
         this.ready = this.loadManifest();
-        if (!('speechSynthesis' in window)) return;
+        if (!window.speechSynthesis) return;
         this.loadVoices();
         if (window.speechSynthesis.onvoiceschanged !== undefined) {
             window.speechSynthesis.onvoiceschanged = () => this.loadVoices();
@@ -88,7 +88,7 @@ export class AudioManager {
         if (!this.ctx || this.ctx.state === 'closed') {
             const AC = window.AudioContext || window.webkitAudioContext;
             if (!AC) return null;
-            this.ctx = new AC();
+            try { this.ctx = new AC(); } catch { return null; }
         }
         return this.ctx;
     }
@@ -240,6 +240,12 @@ export class AudioManager {
         for (let i = 0; i < PREFETCH_WORKERS; i++) worker();
     }
 
+    // A new sound or leaving the activity cancels any queued continuation.
+    afterPause(play) {
+        const token = this.token;
+        setTimeout(() => { if (this.token === token) play(); }, 350);
+    }
+
     stop() {
         this.token++;
         const cancel = this.onCancel;
@@ -253,7 +259,7 @@ export class AudioManager {
 
     // options.variety: use more than one speaker (listening practice). options.el: the button to show it on.
     speak(text, { variety = false, onend = null, el = null } = {}) {
-        if (!text) return;
+        if (!text) { onend?.(false); return; }
         this.stop();
         const token = this.token;
         this.indicate(el, 'loading');
@@ -267,28 +273,28 @@ export class AudioManager {
             if (token !== this.token) return;
             if (!running || ctx !== this.ctx) {
                 // The output did not start. Do not leave the sound queued: it would burst out at some later tap.
-                this.indicate(null);
-                if (onend) onend();
+                this.speakTTS(text, { variety, onend, el, token });
                 return;
             }
             const source = ctx.createBufferSource();
             source.buffer = buffer;
             source.connect(ctx.destination);
             let done = false;
-            const finish = () => {
+            const finish = played => {
                 if (done) return;
                 done = true;
                 this.sources = this.sources.filter(s => s !== source);
                 if (token !== this.token) return;
                 this.indicate(null);
-                if (onend) onend();
+                onend?.(played);
             };
-            source.onended = finish;
+            source.onended = () => finish(true);
+            const startTime = ctx.currentTime;
             // If the output stops meanwhile, onended never fires; don't let a sequence stall, or the sound play late.
             setTimeout(() => {
                 if (done) return;
                 try { source.onended = null; source.stop(); } catch {}
-                finish();
+                finish(ctx === this.ctx && ctx.currentTime - startTime >= buffer.duration);
             }, buffer.duration * 1000 + 600);
             this.sources.push(source);
             source.start();
@@ -354,29 +360,38 @@ export class AudioManager {
     }
 
     speakTTS(text, { variety = false, onend = null, el = null, token = this.token } = {}) {
-        let done = false;
-        const finish = () => {
+        let done = false, started = false, timer;
+        const finish = played => {
             if (done) return;
             done = true;
+            clearTimeout(timer);
             if (token !== this.token) return;
             this.indicate(null);
-            if (onend) onend();
+            onend?.(played);
         };
         try {
-            if (!('speechSynthesis' in window)) { finish(); return; }
+            if (!window.speechSynthesis) { finish(false); return; }
             const utterance = new SpeechSynthesisUtterance(text);
             utterance.lang = 'en-US';
             utterance.rate = 0.9;
             const voice = variety ? this.nextVarietyVoice() : this.voice;
             if (voice) utterance.voice = voice;
-            utterance.onstart = () => { if (token === this.token) this.indicate(el, 'playing'); };
-            // Some browsers never fire onend; fall back to a timer.
-            utterance.onend = finish;
-            setTimeout(finish, 900 + String(text).length * 90);
+            utterance.onstart = () => {
+                if (done || token !== this.token) return;
+                started = true;
+                this.indicate(el, 'playing');
+            };
+            utterance.onend = () => finish(started);
+            utterance.onerror = () => finish(false);
+            // A silent or stuck synthesizer must never unlock a graded answer.
+            timer = setTimeout(() => {
+                if (token === this.token) window.speechSynthesis.cancel();
+                finish(false);
+            }, 3500 + String(text).length * 100);
             window.speechSynthesis.speak(utterance);
         } catch (error) {
             console.error('Speech synthesis error:', error);
-            finish();
+            finish(false);
         }
     }
 

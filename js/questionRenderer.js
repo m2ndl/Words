@@ -29,6 +29,7 @@ export class QuestionRenderer {
     render(question, subSkill) {
         this.q = question;
         this.sub = subSkill || {};
+        this.heard = false;
         const renderers = {
             say: () => this.renderSay(),
             listen: () => this.renderListen(),
@@ -54,7 +55,38 @@ export class QuestionRenderer {
     }
 
     bigSpeaker(id) {
-        return `<button id="${id}" class="speaker-btn q-speaker" aria-label="استمع مرة أخرى">${SPEAKER_ICON}</button>`;
+        return `<button id="${id}" class="speaker-btn q-speaker" aria-label="استمع مرة أخرى">${SPEAKER_ICON}</button>
+            <p class="audio-status" role="status"></p>
+            <button type="button" class="btn-text audio-defer hidden">أجّل هذا السؤال دون درجة</button>`;
+    }
+
+    // Audio-dependent answers unlock after the word has played. A failed replay
+    // doesn't take away an answer the learner has already heard.
+    requireAudio(button, word, { variety = false, autoplay = true, onReady } = {}) {
+        const answers = this.body.querySelector('.q-audio-answers');
+        const status = this.body.querySelector('.audio-status');
+        const defer = this.body.querySelector('.audio-defer');
+        const play = () => {
+            defer.classList.add('hidden');
+            status.textContent = '';
+            this.audio.speak(word, { variety, el: button, onend: played => {
+                if (!button.isConnected || this.game.isLocked()) return;
+                if (played) {
+                    this.heard = true;
+                    answers.disabled = false;
+                    status.textContent = '';
+                    onReady?.();
+                } else {
+                    status.textContent = 'تعذّر سماع الكلمة. اضغط زر الصوت للمحاولة مجدداً.';
+                    defer.classList.toggle('hidden', this.heard);
+                }
+            } });
+        };
+        button.onclick = play;
+        defer.onclick = () => {
+            if (!this.heard && !this.game.isLocked()) this.game.deferQuestion();
+        };
+        if (autoplay) this.autoplay(play);
     }
 
     // Shuffled option buttons; `label` turns an option into its visible text.
@@ -80,19 +112,18 @@ export class QuestionRenderer {
             ${this.prompt('say')}
             ${this.word(word)}
             ${this.bigSpeaker('say-check')}
+            <fieldset class="q-audio-answers" disabled>
             <div id="say-gloss" class="q-gloss hidden">${ar(this.data.getGloss(word))} ${soundOutButton(this.audio, word)}</div>
             <div id="say-self" class="q-options-row hidden">
                 <button class="option-button q-self" data-self="yes">✅ قرأتها صحيحة</button>
                 <button class="option-button q-self" data-self="no">🔁 ليس بعد</button>
-            </div>`;
+            </div></fieldset>`;
         const check = this.body.querySelector('#say-check');
         check.setAttribute('aria-label', 'استمع لتتحقّق');
-        check.onclick = () => {
-            // The meaning and the two answers appear whether or not the sound can play.
+        this.requireAudio(check, word, { autoplay: false, onReady: () => {
             this.body.querySelector('#say-gloss').classList.remove('hidden');
             this.body.querySelector('#say-self').classList.remove('hidden');
-            this.audio.speak(word, { el: check });
-        };
+        } });
         this.body.querySelectorAll('.q-self').forEach(btn => {
             btn.onclick = () => {
                 const correct = btn.dataset.self === 'yes';
@@ -109,11 +140,9 @@ export class QuestionRenderer {
         this.body.innerHTML = `
             ${this.prompt('listen')}
             ${this.bigSpeaker('listen-play')}
-            <div class="q-options-col">${this.optionButtons(options, o => this.english(o))}</div>`;
+            <fieldset class="q-audio-answers q-options-col" disabled>${this.optionButtons(options, o => this.english(o))}</fieldset>`;
         const btn = this.body.querySelector('#listen-play');
-        const play = () => this.audio.speak(audio, { variety: true, el: btn });
-        btn.onclick = play;
-        this.autoplay(play);
+        this.requireAudio(btn, audio, { variety: true });
         this.bindOptions((value, el) => this.game.handleAnswer({ correct: value === answer, chosen: value, target: answer, el }));
     }
 
@@ -158,11 +187,9 @@ export class QuestionRenderer {
             ${this.prompt(correct.length > 1 ? 'fill2' : 'fill')}
             ${this.bigSpeaker('fill-play')}
             <div class="q-word" dir="ltr" lang="en">${escapeHtml(left)}<span id="blank" class="q-blanks">${blanks}<span class="sr-only" lang="ar">${missing}</span></span>${escapeHtml(right)}</div>
-            <div class="q-options-row">${this.optionButtons(options, o => this.english(o))}</div>`;
+            <fieldset class="q-audio-answers q-options-row" disabled>${this.optionButtons(options, o => this.english(o))}</fieldset>`;
         const btn = this.body.querySelector('#fill-play');
-        const play = () => this.audio.speak(answer, { el: btn });
-        btn.onclick = play;
-        this.autoplay(play);
+        this.requireAudio(btn, answer);
         this.bindOptions((value, el) => {
             // The word is completed with the right letters either way; the feedback compares the two.
             this.body.querySelector('#blank').outerHTML = `<span class="q-filled">${escapeHtml(correct)}</span>`;
@@ -185,14 +212,12 @@ export class QuestionRenderer {
             ${this.prompt(isChain ? 'chain' : 'build')}
             ${this.bigSpeaker('build-play')}
             <div class="q-gloss">${ar(this.data.getGloss(word))}</div>
+            <fieldset class="q-audio-answers" disabled>
             <div id="letter-boxes" class="q-boxes" dir="ltr" lang="en" role="group" aria-label="الكلمة"></div>
             <p id="build-hint" class="q-hint hidden">اضغط أي حرف في الكلمة لتعيده.</p>
             <div id="letter-choices" class="q-tiles" dir="ltr" lang="en" role="group" aria-label="الحروف"></div>
-            <div class="q-build-tools"><button id="build-clear" class="btn-text hidden">↺ ابدأ من جديد</button></div>`;
+            <div class="q-build-tools"><button id="build-clear" class="btn-text hidden">↺ ابدأ من جديد</button></div></fieldset>`;
         const playBtn = this.body.querySelector('#build-play');
-        const play = () => this.audio.speak(word, { el: playBtn });
-        playBtn.onclick = play;
-        this.autoplay(play);
 
         const boxesEl = this.body.querySelector('#letter-boxes');
         const bankEl = this.body.querySelector('#letter-choices');
@@ -200,7 +225,7 @@ export class QuestionRenderer {
         const hint = this.body.querySelector('#build-hint');
         const changed = () => isChain ? boxes.some((b, i) => b !== start[i]) : boxes.some(Boolean);
         const check = () => {
-            if (this.game.isLocked() || boxes.includes('')) return;
+            if (this.game.isLocked() || !this.heard || boxes.includes('')) return;
             const built = boxes.join('');
             this.game.handleAnswer({ correct: built === word, chosen: built, target: word, el: boxesEl });
         };
@@ -222,11 +247,12 @@ export class QuestionRenderer {
             });
             clearBtn.classList.toggle('hidden', !changed());
             hint.classList.toggle('hidden', isChain || !boxes.some(Boolean) || this.game.isLocked());
-            this.game.setActionDisabled(boxes.includes(''));
+            this.game.setActionDisabled(!this.heard || boxes.includes(''));
         };
         clearBtn.onclick = () => { if (!this.game.isLocked()) { reset(); draw(); } };
         this.game.setFooter({ label: 'تحقّق ✓', disabled: true, onClick: check });
         draw();
+        this.requireAudio(playBtn, word, { onReady: () => this.game.setActionDisabled(boxes.includes('')) });
     }
 
     // --- read a sentence, choose its meaning (Arabic) ---
@@ -243,6 +269,6 @@ export class QuestionRenderer {
     // Plays the item's word once it is on screen (unless the learner has already moved on).
     autoplay(play) {
         const q = this.q;
-        setTimeout(() => { if (this.q === q && !this.game.isLocked()) play(); }, 350);
+        this.audio.afterPause(() => { if (this.q === q && !this.game.isLocked()) play(); });
     }
 }

@@ -10,15 +10,15 @@ const VERSION = 'v1';
 const SHELL_CACHE = `words-shell-${VERSION}`;
 const MEDIA_CACHE = `words-media-${VERSION}`;
 const SHELL = [
-  './', './index.html', './styles.css', './tailwind.css', './manifest.webmanifest', './curriculum.json',
+  './', './index.html', './styles.css', './tailwind.css', './manifest.webmanifest', './curriculum.json?v=3.1.0',
   './audio/manifest.json',
   './js/main.js', './js/themeManager.js', './js/effectsManager.js', './js/soundManager.js', './js/dataManager.js',
   './js/stateManager.js', './js/audioManager.js', './js/uiManager.js', './js/teacherDashboard.js',
   './js/gameEngine.js', './js/questionRenderer.js', './js/textUtils.js', './js/soundOut.js', './js/dialogs.js',
   './js/router.js',
   './icons/icon-192.png',
-  './img/units/u0_sounds.svg', './img/units/u1_short.svg', './img/units/u2_digraphs.svg', './img/units/u3_blends.svg',
-  './img/units/u4_endings.svg', './img/units/u5_silent_e.svg', './img/units/u6_teams.svg', './img/units/u7_r_vowels.svg',
+  './img/units/u2_digraphs.svg',
+  './img/units/u4_endings.svg', './img/units/u5_silent_e.svg', './img/units/u6_teams.svg',
   './img/units/u8_more_vowels.svg', './img/units/u9_longer.svg'
 ];
 
@@ -40,35 +40,43 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (url.origin === self.location.origin) {
     const isClip = url.pathname.includes('/audio/') && url.pathname.endsWith('.mp3');
-    event.respondWith(isClip ? cacheFirst(request, MEDIA_CACHE) : networkFirst(request, SHELL_CACHE));
+    event.respondWith(isClip ? cacheFirst(event, MEDIA_CACHE) : networkFirst(event, SHELL_CACHE));
   } else if (url.hostname === 'fonts.gstatic.com') {
-    event.respondWith(cacheFirst(request, MEDIA_CACHE));
+    event.respondWith(cacheFirst(event, MEDIA_CACHE));
   } else if (url.hostname === 'fonts.googleapis.com') {
-    event.respondWith(networkFirst(request, MEDIA_CACHE));
+    event.respondWith(networkFirst(event, MEDIA_CACHE));
   }
 });
 
-async function cacheFirst(request, cacheName) {
+// Keep the worker alive until the response is stored, even if the learner leaves the page.
+function remember(event, cache, response) {
+  if (response.ok) event.waitUntil(cache.put(event.request, response.clone()).catch(() => {}));
+}
+
+async function cacheFirst(event, cacheName) {
+  const request = event.request;
   const cache = await caches.open(cacheName);
   const hit = await cache.match(request);
   if (hit) return hit;
   const response = await fetch(request);
-  if (response.ok) cache.put(request, response.clone());
+  remember(event, cache, response);
   return response;
 }
 
-async function networkFirst(request, cacheName) {
+async function networkFirst(event, cacheName) {
+  const request = event.request;
   const cache = await caches.open(cacheName);
+  let response;
   try {
     // An unchanged file costs only a short "not modified" answer.
-    const response = await fetch(request, { cache: 'no-cache' });
-    if (response.ok) cache.put(request, response.clone());
-    return response;
-  } catch (error) {
-    // Offline: the stored copy (curriculum.json is requested with ?v=…), or the app itself for a page load.
-    const hit = await cache.match(request) || await cache.match(request, { ignoreSearch: true })
-      || (request.mode === 'navigate' ? await cache.match('./index.html') : undefined);
-    if (hit) return hit;
-    throw error;
+    response = await fetch(request, { cache: 'no-cache' });
+    remember(event, cache, response);
+    if (response.status < 500 && response.status !== 408 && response.status !== 429) return response;
+  } catch {
+    // A dropped connection and a temporary server error can both use the offline copy.
   }
+  const versionedCourse = new URL(request.url).pathname.endsWith('/curriculum.json');
+  return await cache.match(request) || (!versionedCourse && await cache.match(request, { ignoreSearch: true }))
+    || (request.mode === 'navigate' && await cache.match('./index.html'))
+    || response || Response.error();
 }

@@ -13,20 +13,42 @@ const MAX_RESPONSES = 3000;
 const REVIEW_INTERVALS = [1, 3, 7, 14, 30];
 const DAY = 24 * 60 * 60 * 1000;
 const STEPS = ['learn', 'drill', 'quiz'];
+// Saved placement numbers refer to the original course order, including units since retired.
+const PLACEMENT_ORDER = [
+  'u0_sounds', 'u1_short', 'u2_digraphs', 'u3_blends', 'u4_endings',
+  'u5_silent_e', 'u6_teams', 'u7_r_vowels', 'u8_more_vowels', 'u9_longer'
+];
 // Progress files ("save a copy of your progress") carry this tag and format number.
 const EXPORT_APP = 'words';
 const EXPORT_FORMAT = 1;
 
+const sharedFields = new Map([
+  [PROGRESS_KEY, 'userProgress'], [RESPONSES_KEY, 'responses'], [REVIEW_KEY, 'reviewDeck'],
+  [SETTINGS_KEY, 'difficultySettings'], [HINTS_KEY, 'hints'], [UNLOCK_KEY, 'unlockAll']
+]);
+
+function emptyProgress() {
+  return {
+    points: 0,
+    streak: 0,
+    lastActiveDate: null,
+    techniques: {},
+    scores: {},
+    placementUnit: 0
+  };
+}
+
+function techniqueProgress(progress, id) {
+  if (!progress.techniques[id]) progress.techniques[id] = { mastered: false, subSkills: {} };
+  return progress.techniques[id];
+}
+
 export class StateManager {
-  constructor() {
-    this.userProgress = {
-      points: 0,
-      streak: 0,
-      lastActiveDate: null,
-      techniques: {},
-      scores: {},
-      placementUnit: 0
-    };
+  constructor(onSaveError = () => {}) {
+    this.onSaveError = onSaveError;
+    this.pendingChanges = new Map();
+    this.writing = null;
+    this.userProgress = emptyProgress();
     this.currentTechniqueId = null;
     this.activitySession = {};
     this.sessionStartTime = null;
@@ -40,6 +62,10 @@ export class StateManager {
     this.reviewDeck = {};
     this.hints = {};
 
+    this.ready = this.openStore();
+  }
+
+  loadLegacyRecords() {
     this.loadProgress();
     this.loadDifficultySettings();
     this.loadUnlockAll();
@@ -48,7 +74,37 @@ export class StateManager {
     this.hints = this._loadJson(HINTS_KEY, {});
   }
 
-  // ------------ persistence ------------
+  // On the first open, seed the database with the existing browser records.
+  // A single IndexedDB read/write transaction then owns each read-modify-write,
+  // including when two Safari tabs finish lessons at the same time.
+  async openStore() {
+    try {
+      this.db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open('words-progress', 1);
+        request.onupgradeneeded = () => {
+          this.loadLegacyRecords();
+          const records = request.result.createObjectStore('records');
+          for (const [key, field] of sharedFields) records.put(this[field], key);
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+        request.onblocked = () => reject(new Error('Progress storage is blocked'));
+      });
+      await this.refreshRecords();
+      const refresh = () => this.refreshRecords().catch(() => this.onSaveError());
+      window.addEventListener('storage', event => {
+        if (event.key === 'words-progress-changed' && !document.hidden) refresh();
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) refresh();
+      });
+    } catch {
+      this.loadLegacyRecords();
+      this.onSaveError();
+    }
+    this._updateStreak();
+  }
+
   _loadJson(key, fallback) {
     try {
       const raw = localStorage.getItem(key);
@@ -56,8 +112,85 @@ export class StateManager {
     } catch { return fallback; }
   }
 
-  _saveJson(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+  // A small notification lets other open tabs refresh. The database holds the data.
+  notifyTabs() {
+    try { localStorage.setItem('words-progress-changed', String(Math.random())); } catch {}
+  }
+
+  transaction(mode, work) {
+    return new Promise((resolve, reject) => {
+      const tx = this.db.transaction('records', mode);
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+      try {
+        work(tx.objectStore('records'));
+      } catch (error) {
+        tx.abort();
+        reject(error);
+      }
+    });
+  }
+
+  async refreshRecords() {
+    await this.transaction('readonly', records => {
+      for (const [key, field] of sharedFields) {
+        const read = records.get(key);
+        read.onsuccess = () => {
+          this[field] = this.applyChanges(read.result, this.pendingChanges.get(key));
+        };
+      }
+    });
+    this.onExternalChange?.();
+  }
+
+  applyChanges(value, changes = []) {
+    for (const change of changes) {
+      const replacement = change(value);
+      if (replacement !== undefined) value = replacement;
+    }
+    return value;
+  }
+
+  change(key, apply) {
+    const field = sharedFields.get(key);
+    this[field] = this.applyChanges(this[field], [apply]);
+    if (!this.db) return;
+    if (!this.pendingChanges.has(key)) this.pendingChanges.set(key, []);
+    this.pendingChanges.get(key).push(apply);
+    if (!this.writing) this.flushChanges();
+  }
+
+  // Keep edits made on screen while a transaction was in flight.
+  acceptWrites(committed) {
+    for (const [key, { count, value }] of committed) {
+      const remaining = this.pendingChanges.get(key) || [];
+      remaining.splice(0, count);
+      this[sharedFields.get(key)] = this.applyChanges(value, remaining);
+      if (!remaining.length) this.pendingChanges.delete(key);
+    }
+  }
+
+  flushChanges() {
+    const committed = new Map();
+    this.writing = this.transaction('readwrite', records => {
+      for (const [key, changes] of this.pendingChanges) {
+        const batch = changes.slice();
+        const read = records.get(key);
+        read.onsuccess = () => {
+          const value = this.applyChanges(read.result, batch);
+          records.put(value, key);
+          committed.set(key, { count: batch.length, value });
+        };
+      }
+    }).then(() => {
+      this.acceptWrites(committed);
+      this.writing = null;
+      this.notifyTabs();
+      if (this.pendingChanges.size) this.flushChanges();
+    }, () => {
+      this.writing = null;
+      this.onSaveError();
+    });
   }
 
   loadProgress() {
@@ -76,12 +209,7 @@ export class StateManager {
           this.migratedFromV1 = true;
         }
       }
-      this._updateStreak();
     } catch {}
-  }
-
-  saveProgress() {
-    this._saveJson(PROGRESS_KEY, this.userProgress);
   }
 
   // Nothing done yet: the start screen shows "start".
@@ -93,21 +221,19 @@ export class StateManager {
 
   markStarted() {
     if (this.userProgress.started) return;
-    this.userProgress.started = true;
-    this.saveProgress();
+    this.change(PROGRESS_KEY, progress => { progress.started = true; });
   }
 
   setLastLesson(techId, subId) {
-    this.userProgress.lastLesson = { tech: techId, sub: subId };
-    this.saveProgress();
+    this.change(PROGRESS_KEY, progress => { progress.lastLesson = { tech: techId, sub: subId }; });
   }
 
   loadDifficultySettings() {
     this.difficultySettings = { ...this.difficultySettings, ...this._loadJson(SETTINGS_KEY, {}) };
   }
 
-  saveDifficultySettings() {
-    this._saveJson(SETTINGS_KEY, this.difficultySettings);
+  setDifficulty(name, value) {
+    this.change(SETTINGS_KEY, settings => { settings[name] = value; });
   }
 
   loadUnlockAll() {
@@ -116,17 +242,13 @@ export class StateManager {
       this.unlockAll = saved ? JSON.parse(saved) : false;
     } catch {}
   }
-  saveUnlockAll() {
-    try { localStorage.setItem(UNLOCK_KEY, JSON.stringify(this.unlockAll)); } catch {}
-  }
-  setUnlockAll(value) { this.unlockAll = !!value; this.saveUnlockAll(); }
+  setUnlockAll(value) { this.change(UNLOCK_KEY, () => !!value); }
   toggleUnlockAll() { this.setUnlockAll(!this.unlockAll); }
 
   // Small "show this hint the first few times" counters.
   hintCount(name) { return this.hints[name] || 0; }
   bumpHint(name) {
-    this.hints[name] = this.hintCount(name) + 1;
-    this._saveJson(HINTS_KEY, this.hints);
+    this.change(HINTS_KEY, hints => { hints[name] = (hints[name] || 0) + 1; });
   }
 
   // ------------ streak ------------
@@ -145,22 +267,17 @@ export class StateManager {
       const yesterday = new Date();
       yesterday.setDate(yesterday.getDate() - 1);
       const yKey = `${yesterday.getFullYear()}-${String(yesterday.getMonth()+1).padStart(2,'0')}-${String(yesterday.getDate()).padStart(2,'0')}`;
-      if (this.userProgress.lastActiveDate === yKey) {
-        this.userProgress.streak = (this.userProgress.streak || 0) + 1;
-      } else {
-        this.userProgress.streak = 1;
-      }
-      this.userProgress.lastActiveDate = today;
-      this.saveProgress();
+      this.change(PROGRESS_KEY, progress => {
+        if (progress.lastActiveDate === today) return;
+        progress.streak = progress.lastActiveDate === yKey ? (progress.streak || 0) + 1 : 1;
+        progress.lastActiveDate = today;
+      });
     }
   }
 
   // ------------ techniques & steps ------------
   getTechniqueProgress(techId) {
-    if (!this.userProgress.techniques[techId]) {
-      this.userProgress.techniques[techId] = { mastered: false, subSkills: {} };
-    }
-    return this.userProgress.techniques[techId];
+    return techniqueProgress(this.userProgress, techId);
   }
 
   isStepComplete(techId, subSkillId, step) {
@@ -168,21 +285,22 @@ export class StateManager {
   }
 
   markStepComplete(techId, subSkillId, step) {
-    const tech = this.getTechniqueProgress(techId);
-    if (!tech.subSkills[subSkillId]) tech.subSkills[subSkillId] = [];
-    if (!tech.subSkills[subSkillId].includes(step)) {
-      tech.subSkills[subSkillId].push(step);
-      this.saveProgress();
-    }
-    return tech;
+    this.change(PROGRESS_KEY, progress => {
+      const skills = techniqueProgress(progress, techId).subSkills;
+      if (!skills[subSkillId]) skills[subSkillId] = [];
+      const steps = skills[subSkillId];
+      if (!steps.includes(step)) steps.push(step);
+    });
+    return this.getTechniqueProgress(techId);
   }
 
   // Keeps the latest drill score and the best quiz score (0–1, first attempts only).
   recordScore(subSkillId, step, score) {
-    const s = this.userProgress.scores[subSkillId] || {};
-    s[step] = step === 'quiz' ? Math.max(s.quiz || 0, score) : score;
-    this.userProgress.scores[subSkillId] = s;
-    this.saveProgress();
+    this.change(PROGRESS_KEY, progress => {
+      if (!progress.scores[subSkillId]) progress.scores[subSkillId] = {};
+      const scores = progress.scores[subSkillId];
+      scores[step] = step === 'quiz' ? Math.max(scores.quiz || 0, score) : score;
+    });
   }
 
   getScore(subSkillId, step) {
@@ -190,29 +308,40 @@ export class StateManager {
   }
 
   markTechniqueMastered(techId) {
-    const tech = this.getTechniqueProgress(techId);
-    tech.mastered = true;
-    this.saveProgress();
+    this.change(PROGRESS_KEY, progress => { techniqueProgress(progress, techId).mastered = true; });
+  }
+
+  placementIndex(techniques) {
+    const placement = this.userProgress.placementUnit || 0;
+    if (!placement) return 0;
+    const index = techniques.findIndex(t => PLACEMENT_ORDER.indexOf(t.id) >= placement);
+    return index < 0 ? techniques.length : index;
+  }
+
+  isTechniqueMastered(tech) {
+    return tech.subSkills.every(sub => this.isStepComplete(tech.id, sub.id, 'quiz'));
   }
 
   isTechniqueUnlocked(techniqueIndex, techniques) {
-    if (this.unlockAll) return true;
-    if (techniqueIndex === 0) return true;
-    if (techniqueIndex <= (this.userProgress.placementUnit || 0)) return true;
-    const prevTechnique = techniques[techniqueIndex - 1];
-    const prevProgress = this.getTechniqueProgress(prevTechnique.id);
-    return prevProgress.mastered;
+    if (this.unlockAll || techniqueIndex === 0 || techniqueIndex <= this.placementIndex(techniques)) return true;
+    const tech = techniques[techniqueIndex];
+    const previous = techniques[techniqueIndex - 1];
+    // Honour access earned before a unit was split or its predecessor was removed.
+    const oldPrevious = PLACEMENT_ORDER[PLACEMENT_ORDER.indexOf(tech.id) - 1];
+    const saved = this.userProgress.techniques;
+    return !!(saved[tech.id]?.mastered || saved[oldPrevious]?.mastered ||
+      saved[previous.id]?.mastered || this.isTechniqueMastered(previous));
   }
 
   // Units the learner can test out of: opened by "unlock all", or before the unit an earlier placement check suggested.
-  isUnitFree(techniqueIndex) {
-    return this.unlockAll || techniqueIndex < (this.userProgress.placementUnit || 0);
+  isUnitFree(techniqueIndex, techniques) {
+    return this.unlockAll || techniqueIndex < this.placementIndex(techniques);
   }
 
   // Learn is always open; practice after Learn, the test after practice (any step in a free unit).
   isStepAvailable(techniqueIndex, techniques, subSkillId, step) {
     if (!this.isTechniqueUnlocked(techniqueIndex, techniques)) return false;
-    if (step === 'learn' || this.isUnitFree(techniqueIndex)) return true;
+    if (step === 'learn' || this.isUnitFree(techniqueIndex, techniques)) return true;
     const techId = techniques[techniqueIndex].id;
     return this.isStepComplete(techId, subSkillId, step === 'drill' ? 'learn' : 'drill');
   }
@@ -237,7 +366,7 @@ export class StateManager {
       }
       return null;
     };
-    let start = Math.min(this.userProgress.placementUnit || 0, techniques.length - 1);
+    let start = Math.min(this.placementIndex(techniques), techniques.length - 1);
     const last = this.userProgress.lastLesson;
     const lastIndex = last ? techniques.findIndex(t => t.id === last.tech) : -1;
     if (lastIndex !== -1) {
@@ -275,35 +404,41 @@ export class StateManager {
 
   // ------------ responses (first attempts) ------------
   logResponse(entry) {
-    this.responses.push({ t: Date.now(), ...entry });
-    if (this.responses.length > MAX_RESPONSES) this.responses.splice(0, this.responses.length - MAX_RESPONSES);
-    this._saveJson(RESPONSES_KEY, this.responses);
+    const response = { t: Date.now(), ...entry };
+    this.change(RESPONSES_KEY, responses => {
+      responses.push(response);
+      if (responses.length > MAX_RESPONSES) responses.splice(0, responses.length - MAX_RESPONSES);
+    });
   }
 
   // ------------ spaced review ------------
-  addToReview(keys) {
+  addToReview(keys, { dueNow = false } = {}) {
     const now = Date.now();
-    keys.forEach(key => {
-      if (!this.reviewDeck[key]) this.reviewDeck[key] = { box: 0, due: now + REVIEW_INTERVALS[0] * DAY };
+    this.change(REVIEW_KEY, deck => {
+      for (const key of keys) {
+        if (dueNow) deck[key] = { box: 0, due: now };
+        else if (!deck[key]) deck[key] = { box: 0, due: now + REVIEW_INTERVALS[0] * DAY };
+      }
     });
-    this._saveJson(REVIEW_KEY, this.reviewDeck);
   }
 
   updateReview(key, correct) {
-    const item = this.reviewDeck[key];
-    if (!item) return;
-    item.box = correct ? Math.min(item.box + 1, REVIEW_INTERVALS.length - 1) : 0;
-    item.due = Date.now() + REVIEW_INTERVALS[item.box] * DAY;
-    this._saveJson(REVIEW_KEY, this.reviewDeck);
+    const now = Date.now();
+    this.change(REVIEW_KEY, deck => {
+      const item = deck[key];
+      if (!item) return;
+      item.box = correct ? Math.min(item.box + 1, REVIEW_INTERVALS.length - 1) : 0;
+      item.due = now + REVIEW_INTERVALS[item.box] * DAY;
+    });
   }
 
-  getDueReviewKeys(limit = 12) {
+  getDueReviewQuestions(questions, limit = Infinity) {
     const now = Date.now();
     return Object.entries(this.reviewDeck)
-      .filter(([, v]) => v.due <= now)
+      .filter(([key, item]) => item.due <= now && questions.has(key))
       .sort((a, b) => a[1].due - b[1].due)
       .slice(0, limit)
-      .map(([k]) => k);
+      .map(([key]) => questions.get(key));
   }
 
   // ------------ session ------------
@@ -330,13 +465,33 @@ export class StateManager {
   }
 
   // Replaces the saved progress with a file made by exportData(). Returns false if the file is not one.
-  importData(data) {
-    if (!data || data.app !== EXPORT_APP || typeof data.progress !== 'object' || typeof data.progress.techniques !== 'object') return false;
-    this._saveJson(PROGRESS_KEY, data.progress);
-    this._saveJson(REVIEW_KEY, data.review && typeof data.review === 'object' ? data.review : {});
-    this._saveJson(RESPONSES_KEY, Array.isArray(data.responses) ? data.responses.slice(-MAX_RESPONSES) : []);
-    if (data.settings && typeof data.settings === 'object') this._saveJson(SETTINGS_KEY, data.settings);
-    this._saveJson(UNLOCK_KEY, !!data.unlockAll);
+  async importData(data) {
+    if (data?.app !== EXPORT_APP || !data.progress?.techniques || typeof data.progress.techniques !== 'object') return false;
+    await this.ready;
+    if (!this.db) throw new Error('Progress storage unavailable');
+    while (this.writing) await this.writing;
+    const entries = [
+      [PROGRESS_KEY, { ...emptyProgress(), ...data.progress }],
+      [REVIEW_KEY, data.review && typeof data.review === 'object' ? data.review : {}],
+      [RESPONSES_KEY, Array.isArray(data.responses) ? data.responses.slice(-MAX_RESPONSES) : []],
+      [UNLOCK_KEY, !!data.unlockAll]
+    ];
+    if (data.settings && typeof data.settings === 'object') entries.push([SETTINGS_KEY, { ...this.difficultySettings, ...data.settings }]);
+    const committed = new Map();
+    this.writing = this.transaction('readwrite', records => {
+      for (const [key, value] of entries) {
+        committed.set(key, { count: this.pendingChanges.get(key)?.length || 0, value });
+        records.put(value, key);
+      }
+    });
+    try {
+      await this.writing;
+      this.acceptWrites(committed);
+    } finally {
+      this.writing = null;
+      if (this.pendingChanges.size) this.flushChanges();
+    }
+    this.notifyTabs();
     try { if (typeof data.theme === 'string') localStorage.setItem(THEME_KEY, data.theme); } catch {}
     return true;
   }

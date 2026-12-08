@@ -4,31 +4,59 @@
 let curriculumData = null;
 
 // VERSION: Update this whenever you change curriculum.json
-const CURRICULUM_VERSION = '2.0.0'; // Change this to force refresh
+const CURRICULUM_VERSION = '3.1.0'; // Change this to force refresh
 
 // Loads curriculum data from the JSON file. Throws when it cannot be loaded, so the start screen can offer a retry.
 async function loadCurriculum() {
     if (curriculumData) return curriculumData; // Return cached data if available
-    // Add cache-busting parameter to URL
-    const response = await fetch(`curriculum.json?v=${CURRICULUM_VERSION}`);
-    if (!response.ok) throw new Error(`curriculum.json: ${response.status}`);
-    const data = await response.json();
+    const url = `curriculum.json?v=${CURRICULUM_VERSION}`;
+    const controller = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), 12000);
+    let data;
+    try {
+        const response = await fetch(url, { signal: controller.signal });
+        if (!response.ok) throw new Error(`curriculum.json: ${response.status}`);
+        data = await response.json();
+    } catch (error) {
+        // Also covers a connection that sends headers and then stalls partway through the JSON.
+        if (!controller.signal.aborted) throw error;
+        const cached = await window.caches?.match(url);
+        if (!cached) throw error;
+        data = await cached.json();
+    } finally {
+        clearTimeout(deadline);
+    }
+    if (data.version !== CURRICULUM_VERSION) throw new Error('Unexpected curriculum version');
     if (!Array.isArray(data.techniques) || !data.techniques.length) throw new Error('curriculum.json: no units');
     curriculumData = data;
     console.log('Curriculum loaded successfully!', curriculumData.version);
     return curriculumData;
 }
 
+// A question keeps the lesson prefix it was first published with, even if the lesson splits.
+export function reviewKey(techniqueId, questionId) {
+    const originalLesson = questionId.split('-')[0];
+    return `${techniqueId}|${originalLesson}|${questionId}`;
+}
+
 // Provides methods to access curriculum data.
 export class DataManager {
     constructor() {
         this.isLoaded = false;
+        this.reviewQuestions = new Map();
     }
 
     // Resolves true once the course is loaded, false if it could not be (call again to retry).
     async init() {
         try {
-            await loadCurriculum();
+            const course = await loadCurriculum();
+            for (const tech of course.techniques) {
+                for (const sub of tech.subSkills) {
+                    for (const q of [...sub.quiz.questions, ...sub.drill.questions]) {
+                        this.reviewQuestions.set(reviewKey(tech.id, q.id), { ...q, techniqueId: tech.id, subSkillId: sub.id });
+                    }
+                }
+            }
             this.isLoaded = true;
         } catch (error) {
             console.error('Could not load curriculum:', error);
@@ -52,13 +80,6 @@ export class DataManager {
     getSubSkill(techniqueId, subSkillId) {
         const technique = this.getTechnique(techniqueId);
         return technique ? technique.subSkills.find(s => s.id === subSkillId) : null;
-    }
-
-    // Finds a quiz/drill question by its id ("<subSkillId>-q3").
-    findQuestion(techniqueId, subSkillId, questionId) {
-        const sub = this.getSubSkill(techniqueId, subSkillId);
-        if (!sub) return null;
-        return [...sub.quiz.questions, ...sub.drill.questions].find(q => q.id === questionId) || null;
     }
 
     // Arabic meaning of an English word ('' when unknown).
