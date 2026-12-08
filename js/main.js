@@ -16,8 +16,7 @@ const IMPORTED_FLAG = 'wordsImported';
 const TEACHER_PRESS_MS = 1000;
 // The start screen's safety net (index.html) shows "retry" if this is not set: the app's files failed to load together.
 window.wordsLoaded = true;
-// A tab left in the background this long reloads when the learner comes back, so it runs the latest version.
-const STALE_AFTER_MS = 30 * 60 * 1000;
+const UPDATE_CHECK_MS = 5 * 60 * 1000;
 
 class ModernPhonicsApp {
   constructor() {
@@ -41,6 +40,7 @@ class ModernPhonicsApp {
     this.activityKey = null;     // the open activity, if any
     this.openedFrom = null;      // the page the open activity was started from
     this.leaving = false;        // an exit the learner already confirmed
+    this.updatePending = false;
 
     this.stateManager.onExternalChange = () => {
       const route = parseRoute(location.hash);
@@ -51,18 +51,6 @@ class ModernPhonicsApp {
     this.initEventListeners();
     this.boot();
     this.registerServiceWorker();
-    this.reloadWhenStale();
-  }
-
-  // Phones resume a background tab instead of reloading it, so it could keep old code for days. After a long
-  // absence, reload on return, but never in the middle of an activity (progress and the page survive a reload).
-  reloadWhenStale() {
-    let hiddenAt = null;
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) { hiddenAt = Date.now(); return; }
-      const stale = hiddenAt !== null && Date.now() - hiddenAt >= STALE_AFTER_MS;
-      if (stale && !this.activityKey && !isDialogOpen(this.uiManager.elements.confirm_dialog)) location.reload();
-    });
   }
 
   // ---------------- start-up ----------------
@@ -118,7 +106,60 @@ class ModernPhonicsApp {
 
   registerServiceWorker() {
     if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    const workers = navigator.serviceWorker;
+    let controller = workers.controller;
+    workers.addEventListener('controllerchange', () => {
+      if (workers.controller && workers.controller !== controller) this.updatePending = true;
+      controller = workers.controller;
+      this.applyUpdateWhenIdle();
+    });
+
+    let checking = false;
+    const check = async () => {
+      if (document.hidden || checking || !navigator.onLine) return;
+      checking = true;
+      const request = new AbortController();
+      const deadline = setTimeout(() => request.abort(), 12000);
+      try {
+        // GitHub Pages renders the deployed commit here. A plain static server serves the template.
+        const minute = Math.floor(Date.now() / 60000);
+        const response = await fetch(`./release.txt?t=${minute}`, { cache: 'no-store', signal: request.signal });
+        if (!response.ok) return;
+        const release = (await response.text()).trim();
+        const script = new URL('./sw.js', document.baseURI);
+        if (/^[a-f0-9]{40}$/.test(release)) script.searchParams.set('release', release);
+        else if (!release.includes('{{ site.github.build_revision }}')) return;
+        const reg = await workers.getRegistration();
+        const installed = reg?.installing || reg?.waiting || reg?.active;
+        if (installed?.scriptURL !== script.href) {
+          await workers.register(script.href, { updateViaCache: 'none' });
+        } else if (!script.search) {
+          await reg.update();
+        }
+      } catch {
+        // Keep using the installed course when the network drops.
+      } finally {
+        clearTimeout(deadline);
+        checking = false;
+        this.applyUpdateWhenIdle();
+      }
+    };
+    window.addEventListener('pageshow', check);
+    window.addEventListener('online', check);
+    document.addEventListener('visibilitychange', check);
+    window.setInterval(check, UPDATE_CHECK_MS);
+    check();
+  }
+
+  async applyUpdateWhenIdle() {
+    if (!this.updatePending) return;
+    await this.stateManager.ready;
+    while (this.stateManager.writing) {
+      try { await this.stateManager.writing; } catch { return; }
+    }
+    if (!this.updatePending || document.hidden || this.activityKey || document.querySelector('.is-open') || this.stateManager.pendingChanges.size) return;
+    this.updatePending = false;
+    location.reload();
   }
 
   // ---------------- routes ----------------
@@ -190,6 +231,7 @@ class ModernPhonicsApp {
     }
     const title = this.uiManager.elements.main_title.textContent.trim();
     document.title = title && title !== APP_NAME ? `${title} — ${APP_NAME}` : APP_NAME;
+    this.applyUpdateWhenIdle();
   }
 
   // Returns false when the page cannot be shown (an unknown or locked unit).
